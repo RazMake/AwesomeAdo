@@ -27,8 +27,8 @@ function baseOptions(
   const assignedToFilter = document.createElement("div");
   assignedToFilter.className = "awesomeado-assignee-filter";
 
-  const resolvedOnlyToggle = document.createElement("button");
-  resolvedOnlyToggle.className = "awesomeado-resolved-filter";
+  const resolvedFilter = document.createElement("div");
+  resolvedFilter.className = "awesomeado-resolved-filter";
 
   const orderingPicker = document.createElement("span");
   orderingPicker.className = "awesomeado-ordering";
@@ -41,7 +41,7 @@ function baseOptions(
     eta: renderEtaBadge(document, { eta: null, now }),
     areaPathFilter,
     assignedToFilter,
-    resolvedOnlyToggle,
+    resolvedFilter,
     sprintPicker,
     orderingPicker,
     ...overrides,
@@ -335,7 +335,7 @@ describe("renderProjectTrackingHeader - top band layout", () => {
 describe("renderProjectTrackingHeader - narrow layout", () => {
   it("wraps complete controls instead of squeezing their labels", () => {
     const options = baseOptions();
-    options.resolvedOnlyToggle.textContent = "Show only Done";
+    options.resolvedFilter.textContent = "Done Normal Only Hide";
     const { element } = renderProjectTrackingHeader(document, options);
 
     const main = element.querySelector<HTMLElement>(".awesomeado-tracking__header-main");
@@ -344,8 +344,8 @@ describe("renderProjectTrackingHeader - narrow layout", () => {
     expect(main?.style.flexWrap).toBe("wrap");
     expect(filters?.style.flexWrap).toBe("wrap");
     expect(narrowing?.style.flexWrap).toBe("wrap");
-    expect(options.resolvedOnlyToggle.style.whiteSpace).toBe("nowrap");
-    expect(options.resolvedOnlyToggle.style.flex).toBe("0 0 auto");
+    expect(options.resolvedFilter.style.whiteSpace).toBe("nowrap");
+    expect(options.resolvedFilter.style.flex).toBe("0 0 auto");
   });
 });
 

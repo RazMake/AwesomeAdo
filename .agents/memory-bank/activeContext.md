@@ -122,10 +122,12 @@ AwesomeADO is feature-complete for its current scope:
 - Project Tracking prunes abandoned work at load through the state mapping
   (`pruneAbandonedWorkItems`: mapped to the last board column), so `Cut` hides like `Removed`;
   the generated project-query WIQL still pre-excludes the literal ADO `Removed` and `Cut` states.
-- Project Tracking's session-scoped `Show only {fourth state}` toggle narrows the tree to the
-  configured completed column through the shared ADO-state mapping, including work outside the
-  normal resolved-age window, while preserving planning ancestors and composing with every other
-  active filter.
+- Project Tracking's session-scoped three-state `{fourth state} items` segmented filter
+  (`SegmentedControl`: **Recent**, **Only**, **Hide**) shows active + recent completed items in
+  Recent, narrows to every item mapped to the configured completed column (ignoring the resolved-age
+  window) in Only, or hides all completed items in Hide, while preserving planning ancestors and
+  composing with every other active filter. Authenticated browser validation of the new segmented
+  control remains pending.
 - Sprint View clears Lane, Project, person, marker, and activity filters from one pills-row command;
   right-clicking its Unassigned person pill instead excludes unassigned work and draws a
   bottom-left-to-top-right diagonal in the selected outline color. Its per-query

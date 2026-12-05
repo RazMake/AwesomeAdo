@@ -154,14 +154,18 @@ halves of the view — its configuration and its renderer.
     pinned merely because it has no children. Like the area filter, pressing the lit-up trigger clears the selection in one gesture;
     a name a refresh no longer offers is dropped rather than left narrowing the board invisibly.
     The selection is session-scoped, like every other reading position here.
-  - **Done filter**: the compact button immediately before Assigned To reads **Show only {completed
-    state}**, using the fourth configured extension state name (for example, **Show only Done** or
-    **Show only Completed**). It shows the normal frame while the full board is visible and fills
-    with the communication blue while active. Pressing it keeps every ADO state mapped to that
-    completed column, together with the planning ancestors needed to locate that work; unlike the
-    normal view, it includes completed work older than the resolved-item window. Pressing it again
-    restores the normal view. It ANDs with the other filters and remains active across an in-place
-    Refresh for the current session.
+  - **Done filter**: a compact three-state segmented control immediately before Assigned To,
+    prefixed with the fourth configured extension state name (for example, **Done items** or
+    **Completed items**) and offering **Recent**, **Only**, and **Hide**:
+    - **Recent** (default, quiet elevated pill) shows all active items plus completed items within
+      the configured resolved-item window.
+    - **Only** (lit in communication blue) shows every ADO state mapped to that completed column —
+      including items older than the resolved-item window — together with the planning ancestors
+      needed to locate that work.
+    - **Hide** (lit in communication blue) hides all items mapped to that completed column,
+      regardless of the resolved-item window, leaving only active work and its planning context.
+      It ANDs with the other filters and remains active across an in-place Refresh for the current
+      session.
   - **Tree rows**: the tree renders every configured **Primary work** type plus the planning-context
     types above it. Marking the leaf type as Primary work therefore shows leaf items as rows; leaving
     it unchecked keeps those implementation details in the child-items badge. Configurations saved

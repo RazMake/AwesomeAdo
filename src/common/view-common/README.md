@@ -141,6 +141,7 @@ view — regardless of which bundle renders it — reuses the same consistent pa
 | `NewItemRow`       | [`control/NewItemRow`](./control/NewItemRow/README.md)             | The inline "add an item" row: a type icon, a title box, and what is decided for the reader.       |
 | `OrderingPicker`   | [`control/OrderingPicker`](./control/OrderingPicker/README.md)     | A discrete sort glyph naming the ordering policy in force, with a menu to change it.              |
 | `PriorityBadge`    | [`control/PriorityBadge`](./control/PriorityBadge/README.md)       | A P0-P4 chip emphasizing P0-P2 and muting later priorities, with a matching selection popup.      |
+| `SegmentedControl` | [`control/SegmentedControl`](./control/SegmentedControl/README.md) | A compact header segmented control with quiet default and communication-lit emphasized options.   |
 | `TagPill`          | [`control/TagPill`](./control/TagPill/README.md)                   | A colored Feature Crew tag pill (a neutral "??" pill when untagged).                              |
 | `ToggleButton`     | [`control/ToggleButton`](./control/ToggleButton/README.md)         | A header on/off switch that stays pressed and fills with the communication color while on.        |
 | `TreeRow`          | [`control/TreeRow`](./control/TreeRow/README.md)                   | One outline-board row's twisty, type icon, title, line, wrapper, and indented branch.             |

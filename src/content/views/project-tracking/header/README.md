@@ -28,7 +28,7 @@ Renders a single subtle-filled tile with these bands:
    sticky header.
 2. **Title + controls** — the project title (`options.title`, colored by `options.titleColor`), then
    the sprint picker (`options.sprintPicker`) as the first control, followed by expand-all (`+`) and
-   collapse-all (`−`). The narrowing filters — Done (`options.resolvedOnlyToggle`), Assigned To
+   collapse-all (`−`). The narrowing filters — Done (`options.resolvedFilter`), Assigned To
    (`options.assignedToFilter`), and the compact area-path filter (`options.areaPathFilter`) — sit
    together at the right edge, immediately before refresh (`⟳`), which is the band's final action.
 3. **Tech Lead + ETA** — the caller-supplied Tech Lead control (`options.techLead`) followed by the
@@ -45,8 +45,8 @@ parent rows first; when every parent is already open, its next click opens every
 `−` closes any open notes and descriptions first; only a click made after all row details are closed
 collapses the parent rows. Refresh is separated to the far right because it discards the board's data
 and re-reads it, while the controls on the left only change the current view.
-At narrow widths, the bands wrap complete controls onto additional lines; labels such as **Show only
-Done** and **Assigned To** never collapse into stacked words.
+At narrow widths, the bands wrap complete controls onto additional lines; labels such as the Done
+segmented filter and **Assigned To** never collapse into stacked words.
 
 ### Options
 
@@ -59,7 +59,7 @@ Done** and **Assigned To** never collapse into stacked words.
 | `onTitleContextMenu` | Called when the title is right-clicked, so the view can offer the root item's own menu (omitted leaves the browser's menu alone). |
 | `techLead`           | The Tech Lead control element, or `null` when view services are unavailable.                                                      |
 | `eta`                | The root item's ETA badge element (pre-built by the view), or `null` when view services are unavailable.                          |
-| `resolvedOnlyToggle` | The `Show only {fourth state}` button, immediately before Assigned To.                                                            |
+| `resolvedFilter`     | The three-state `{fourth state}` segmented filter (`Recent` / `Only` / `Hide`), immediately before Assigned To.                   |
 | `areaPathFilter`     | The compact area-path multi-select, grouped with the other narrowing filters immediately before refresh.                          |
 | `assignedToFilter`   | The compact Assigned To multi-select, grouped with the other narrowing filters immediately before refresh.                        |
 | `sprintPicker`       | The sprint picker element, rendered as the first control before expand and collapse.                                              |

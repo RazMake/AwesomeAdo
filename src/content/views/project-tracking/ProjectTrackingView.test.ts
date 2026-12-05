@@ -4776,8 +4776,17 @@ describe("ProjectTrackingView — completed ETA", () => {
   });
 });
 
-describe("ProjectTrackingView — Done-only filter", () => {
-  it("shows completed work with its planning context and toggles back to the normal view", async () => {
+function resolvedFilterOption(
+  root: HTMLElement,
+  value: "recent" | "only" | "hide",
+): HTMLButtonElement {
+  return root.querySelector<HTMLButtonElement>(
+    `.awesomeado-resolved-filter button[data-value="${value}"]`,
+  )!;
+}
+
+describe("ProjectTrackingView — Done filter modes", () => {
+  it("switches between Recent, Show only Done, and Hide all Done", async () => {
     const root = await renderBoardForTree(
       epicOver([
         createItem({
@@ -4789,26 +4798,42 @@ describe("ProjectTrackingView — Done-only filter", () => {
         createItem({ id: 4, type: "Feature", title: "Still active" }),
       ]),
     );
-    const toggle = root.querySelector<HTMLButtonElement>(".awesomeado-resolved-filter")!;
+    const control = root.querySelector<HTMLElement>(".awesomeado-resolved-filter")!;
+    const recent = resolvedFilterOption(root, "recent");
+    const only = resolvedFilterOption(root, "only");
+    const hide = resolvedFilterOption(root, "hide");
 
-    expect(toggle.textContent).toBe("Show only Done");
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    expect(toggle.style.background).toBe("transparent");
+    expect(control.querySelector(".awesomeado-resolved-filter__prefix")?.textContent).toBe(
+      "Done items",
+    );
+    expect(recent.textContent).toBe("Recent");
+    expect(recent.getAttribute("aria-checked")).toBe("true");
+    expect(control.style.borderColor).toBe("var(--control-border-strong)");
     expect(renderedRowTitles(root)).toEqual(["Planning context", "Finished story", "Still active"]);
 
-    toggle.click();
+    only.click();
 
-    expect(toggle.getAttribute("aria-pressed")).toBe("true");
-    expect(toggle.style.background).toBe("var(--communication-background)");
+    expect(only.getAttribute("aria-checked")).toBe("true");
+    expect(only.style.background).toBe("var(--communication-background)");
+    expect(control.style.borderColor).toBe("var(--communication-background)");
     expect(renderedRowTitles(root)).toEqual(["Planning context", "Finished story"]);
 
-    toggle.click();
+    hide.click();
 
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(hide.getAttribute("aria-checked")).toBe("true");
+    expect(hide.style.background).toBe("var(--communication-background)");
+    expect(control.style.borderColor).toBe("var(--communication-background)");
+    // Active items remain visible while the recently completed story is hidden.
+    expect(renderedRowTitles(root)).toEqual(["Planning context", "Still active"]);
+
+    recent.click();
+
+    expect(recent.getAttribute("aria-checked")).toBe("true");
+    expect(control.style.borderColor).toBe("var(--control-border-strong)");
     expect(renderedRowTitles(root)).toEqual(["Planning context", "Finished story", "Still active"]);
   });
 
-  it("names the button after the fourth configured extension state", async () => {
+  it("names the filter prefix and option tooltips after the fourth configured extension state", async () => {
     const root = await renderBoardForTree(
       epicOver([]),
       {},
@@ -4817,12 +4842,77 @@ describe("ProjectTrackingView — Done-only filter", () => {
       },
     );
 
-    expect(root.querySelector(".awesomeado-resolved-filter")?.textContent).toBe(
-      "Show only Completed",
+    expect(root.querySelector(".awesomeado-resolved-filter__prefix")?.textContent).toBe(
+      "Completed items",
     );
+    expect(resolvedFilterOption(root, "only").title).toBe("Show only Completed items");
+    expect(resolvedFilterOption(root, "hide").title).toBe("Hide all Completed items");
   });
 
-  it("shows every ADO state mapped to Done regardless of the normal resolved-age window", async () => {
+  it("keeps active siblings visible while hiding completed siblings under the same parent in Hide mode", async () => {
+    const root = await renderBoardForTree(
+      epicOver([
+        createItem({
+          id: 2,
+          type: "Feature",
+          title: "Mixed parent",
+          children: [
+            resolvedFeature(3, "Recent finished story", YESTERDAY, { type: "Story" }),
+            createItem({ id: 4, type: "Story", title: "Active story", state: "Active" }),
+          ],
+        }),
+      ]),
+    );
+
+    expect(renderedRowTitles(root)).toEqual([
+      "Mixed parent",
+      "Recent finished story",
+      "Active story",
+    ]);
+
+    resolvedFilterOption(root, "hide").click();
+
+    expect(renderedRowTitles(root)).toEqual(["Mixed parent", "Active story"]);
+  });
+});
+
+describe("ProjectTrackingView — Done filter state mapping & hierarchy", () => {
+  it("hides a planning parent in Hide mode when all of its primary work is Done", async () => {
+    const classifiedTypes = FIXTURE_TYPES.map((type) =>
+      type.name === "Story" ? { ...type, isPrimaryWork: true } : type,
+    );
+    const root = await renderBoardForTree(
+      epicOver([
+        createItem({
+          id: 2,
+          type: "Feature",
+          title: "Completed deliverable",
+          children: [resolvedFeature(3, "Finished story", YESTERDAY, { type: "Story" })],
+        }),
+        createItem({
+          id: 4,
+          type: "Feature",
+          title: "Active deliverable",
+          children: [createItem({ id: 5, type: "Story", title: "Active story", state: "Active" })],
+        }),
+      ]),
+      {},
+      { getTypes: () => classifiedTypes },
+    );
+
+    expect(renderedRowTitles(root)).toEqual([
+      "Completed deliverable",
+      "Finished story",
+      "Active deliverable",
+      "Active story",
+    ]);
+
+    resolvedFilterOption(root, "hide").click();
+
+    expect(renderedRowTitles(root)).toEqual(["Active deliverable", "Active story"]);
+  });
+
+  it("shows every ADO state mapped to Done in Only mode and hides both recent and old Done in Hide mode", async () => {
     const featureTypes = FIXTURE_TYPES.map((type) =>
       type.name === "Feature"
         ? {
@@ -4836,7 +4926,7 @@ describe("ProjectTrackingView — Done-only filter", () => {
     );
     const root = await renderBoardForTree(
       epicOver([
-        resolvedFeature(2, "Resolved item", LONG_AGO, { state: "Resolved" }),
+        resolvedFeature(2, "Recent done", YESTERDAY, { state: "Resolved" }),
         resolvedFeature(3, "Closed item", LONG_AGO),
         resolvedFeature(4, "Completed item", LONG_AGO, { state: "Completed" }),
         createItem({ id: 5, type: "Feature", title: "Active item" }),
@@ -4845,11 +4935,13 @@ describe("ProjectTrackingView — Done-only filter", () => {
       { getTypes: () => featureTypes },
     );
 
+    expect(renderedRowTitles(root)).toEqual(["Recent done", "Active item"]);
+
+    resolvedFilterOption(root, "only").click();
+    expect(renderedRowTitles(root)).toEqual(["Recent done", "Closed item", "Completed item"]);
+
+    resolvedFilterOption(root, "hide").click();
     expect(renderedRowTitles(root)).toEqual(["Active item"]);
-
-    root.querySelector<HTMLButtonElement>(".awesomeado-resolved-filter")!.click();
-
-    expect(renderedRowTitles(root)).toEqual(["Resolved item", "Closed item", "Completed item"]);
   });
 });
 

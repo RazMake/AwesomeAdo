@@ -3,6 +3,15 @@
 All notable user-visible changes are recorded here. The package baseline is `0.1.0`; official
 builds use the repository's `Major.Minor.Build` release versioning.
 
+## Next Version
+
+## 0.24
+
+- Project Tracking's Done header filter is now a three-state segmented control (**Recent**,
+  **Only**, and **Hide**) labeled **Done items** (using your configured completed state name), so
+  you can view active plus recent Done items, focus on only Done items, or hide all Done items to
+  see only active work.
+
 ## 0.23
 
 ### New Features

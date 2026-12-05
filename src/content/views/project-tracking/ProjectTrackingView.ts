@@ -109,11 +109,11 @@ import {
   restripeVisibleRows,
   type RowEmphasisClasses,
 } from "../../../common/view-common/control/RowEmphasis/RowEmphasis";
+import { renderSegmentedControl } from "../../../common/view-common/control/SegmentedControl/SegmentedControl";
 import {
   renderSprintPicker,
   type SprintPickerHandle,
 } from "../../../common/view-common/control/SprintPicker/SprintPicker";
-import { renderToggleButton } from "../../../common/view-common/control/ToggleButton/ToggleButton";
 import { renderViewScaffold } from "../../../common/view-common/control/ViewScaffold/ViewScaffold";
 import { renderWriteQueueStatus } from "../../../common/view-common/control/WriteQueueStatus/WriteQueueStatus";
 import { createPopupHost } from "../../../common/view-common/control/popupHost/popupHost";
@@ -189,6 +189,9 @@ function lastTypeColor(types: TypeCatalogEntry[]): string | null {
   return workItemTypeColor(types[types.length - 1]?.color);
 }
 
+/** How the board handles items mapped to its completed column. */
+type ResolvedItemsMode = "recent" | "only" | "hide";
+
 /**
  * Everything one render pass narrows the tree by, bundled so the recursive visibility test and the
  * rollup badge apply exactly the same rules and can never fall out of step.
@@ -196,8 +199,8 @@ function lastTypeColor(types: TypeCatalogEntry[]): string | null {
 interface TreeFilter {
   /** The sprint the board is filtered to, or null when the sprint filter is off. */
   sprint: string | null;
-  /** Whether the board should show only work in its completed column. */
-  resolvedOnly: boolean;
+  /** Whether the board shows active + recent done, only done, or hides all done items. */
+  resolvedFilter: ResolvedItemsMode;
   /** True when an item's state maps to the board's completed column. */
   isResolved(item: TrackedWorkItem): boolean;
   /** Full Azure DevOps area paths selected in the header (empty = every area). */
@@ -248,9 +251,11 @@ function unscheduledFilter(filter: TreeFilter): TreeFilter {
   return { ...filter, sprint: null };
 }
 
-/** Apply either the explicit Done-only selection or the normal view's resolved-age cutoff. */
+/** Apply the three-state completed-items filter: recent (age window), only done, or hide all done. */
 function matchesResolvedFilter(item: TrackedWorkItem, filter: TreeFilter): boolean {
-  return filter.resolvedOnly ? filter.isResolved(item) : !filter.isResolvedPastWindow(item);
+  if (filter.resolvedFilter === "only") return filter.isResolved(item);
+  if (filter.resolvedFilter === "hide") return !filter.isResolved(item);
+  return !filter.isResolvedPastWindow(item);
 }
 
 /** Whether one filterable work item passes every active filter group. */
@@ -1830,8 +1835,8 @@ interface BoardSession {
   selectedAreaPaths: Set<string>;
   /** The people selected in the header's Assigned To filter (OR across them; empty = everyone). */
   selectedAssignees: Set<string>;
-  /** Whether the header toggle narrows the board to completed work. */
-  resolvedOnly: boolean;
+  /** How the header's completed-items control narrows the board (recent, only, or hide). */
+  resolvedFilter: ResolvedItemsMode;
   /** The recent-activity pills the reader lit (OR across them; empty = no activity filter). */
   selectedActivity: Set<RecentActivityKind>;
   /** The marker pills the reader lit (OR across them; empty = no marker filter). */
@@ -1876,7 +1881,7 @@ function createBoardSession(services: EnhancedViewServices): BoardSession {
     selectedTags: new Set<string | null>(),
     selectedAreaPaths: new Set<string>(),
     selectedAssignees: new Set<string>(),
-    resolvedOnly: false,
+    resolvedFilter: "recent",
     selectedActivity: new Set<RecentActivityKind>(),
     selectedMarkers: new Set<WorkItemMarker>(),
     boardWasEmpty: null,
@@ -2040,23 +2045,48 @@ function renderRefreshableAssigneeControls(
   return { element: current.element, refresh };
 }
 
-/** Build the one-press Done-only filter using the same frame/fill language as the adjacent filters. */
-function renderResolvedOnlyToggle(
+/** Human-readable log description for each completed-items filter mode. */
+function resolvedFilterLogOutcome(mode: ResolvedItemsMode, completedColumnName: string): string {
+  if (mode === "only") return `showing only ${completedColumnName} items`;
+  if (mode === "hide") return `hiding all ${completedColumnName} items`;
+  return `showing active and recent ${completedColumnName} items`;
+}
+
+/** Build the three-state completed-items filter (recent, only done, hide all done). */
+function renderResolvedFilter(
   context: DataDrivenViewContext,
   session: BoardSession,
   completedColumnName: string,
   onChange: () => void,
-): HTMLButtonElement {
-  return renderToggleButton(context.doc, {
+): HTMLDivElement {
+  return renderSegmentedControl<ResolvedItemsMode>(context.doc, {
     className: "awesomeado-resolved-filter",
-    label: `Show only ${completedColumnName}`,
-    pressed: session.resolvedOnly,
-    pressedTitle: "Show all items",
-    releasedTitle: `Show only ${completedColumnName} items`,
-    onToggle: (pressed) => {
-      session.resolvedOnly = pressed;
+    ariaLabel: `${completedColumnName} items filter`,
+    prefix: `${completedColumnName} items`,
+    value: session.resolvedFilter,
+    options: [
+      {
+        value: "recent",
+        label: "Recent",
+        title: `Show active and recent ${completedColumnName} items`,
+      },
+      {
+        value: "only",
+        label: "Only",
+        title: `Show only ${completedColumnName} items`,
+        emphasized: true,
+      },
+      {
+        value: "hide",
+        label: "Hide",
+        title: `Hide all ${completedColumnName} items`,
+        emphasized: true,
+      },
+    ],
+    onChange: (mode) => {
+      session.resolvedFilter = mode;
       context.services.logger.info(
-        `Project Tracking ${completedColumnName} filter: ${pressed ? `showing only ${completedColumnName} items` : "showing the normal view"}.`,
+        `Project Tracking ${completedColumnName} filter: ${resolvedFilterLogOutcome(mode, completedColumnName)}.`,
       );
       onChange();
     },
@@ -2179,7 +2209,7 @@ function renderHeader(
     session,
     boardControls.onHeaderFilterChange,
   );
-  const resolvedOnlyToggle = renderResolvedOnlyToggle(
+  const resolvedFilter = renderResolvedFilter(
     context,
     session,
     boardColumns[completedColumnOrdinal(boardColumns)] ?? "Done",
@@ -2201,7 +2231,7 @@ function renderHeader(
     onTitleContextMenu: boardControls.onTitleContextMenu,
     techLead,
     eta: createItemEtaBadge(doc, root, typeMap, boardColumns, queue, context.services.now()),
-    resolvedOnlyToggle,
+    resolvedFilter,
     areaPathFilter: areaPathFilter.element,
     assignedToFilter: assignedToFilter.element,
     sprintPicker: sprintPickerHandle.element,
@@ -2463,7 +2493,7 @@ function createTreeFilter(params: BoardTreeRendererParams, sprint: string | null
   const { properties } = params.context;
   return {
     sprint,
-    resolvedOnly: params.session.resolvedOnly,
+    resolvedFilter: params.session.resolvedFilter,
     isResolved: (item) => isCompleted(item, params.typeMap, params.metrics.boardColumns),
     areaPaths: params.session.selectedAreaPaths,
     assignees: params.session.selectedAssignees,
@@ -2665,7 +2695,7 @@ function logBoardEmptinessFlip(
   session.boardWasEmpty = empty;
   context.services.logger.info(
     `Project Tracking tree ${empty ? "hid every row" : "is showing rows"}: rows=${rowCount}, ` +
-      `sprint=${filter.sprint ?? "any"}, resolvedOnly=${filter.resolvedOnly}, ` +
+      `sprint=${filter.sprint ?? "any"}, resolvedFilter=${filter.resolvedFilter}, ` +
       `areaPaths=${filter.areaPaths.size}, ` +
       `assignees=${filter.assignees.size}, ` +
       `tags=${filter.tags.size}, activity=[${[...session.selectedActivity].join(", ")}], ` +

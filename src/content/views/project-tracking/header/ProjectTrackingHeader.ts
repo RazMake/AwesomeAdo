@@ -68,8 +68,8 @@ export interface ProjectTrackingHeaderOptions {
   eta: HTMLElement | null;
   /** The sprint picker control element, pinned to the right of the controls band. */
   sprintPicker: HTMLElement;
-  /** The Done-only toggle, immediately before the multi-select narrowing controls. */
-  resolvedOnlyToggle: HTMLElement;
+  /** The completed-items filter control, immediately before the multi-select narrowing controls. */
+  resolvedFilter: HTMLElement;
   /** The compact area-path filter, grouped with the other narrowing controls. */
   areaPathFilter: HTMLElement;
   /** The compact Assigned To filter, grouped with the other narrowing controls. */
@@ -182,14 +182,14 @@ function renderHeaderActions(
     "justify-content:flex-end",
   ].join(";");
   for (const control of [
-    options.resolvedOnlyToggle,
+    options.resolvedFilter,
     options.assignedToFilter,
     options.areaPathFilter,
   ]) {
     control.style.flex = "0 0 auto";
     control.style.whiteSpace = "nowrap";
   }
-  narrowing.append(options.resolvedOnlyToggle, options.assignedToFilter, options.areaPathFilter);
+  narrowing.append(options.resolvedFilter, options.assignedToFilter, options.areaPathFilter);
 
   filters.append(narrowing, refresh);
   return filters;
