@@ -82,6 +82,109 @@ describe("markdownToHtml", () => {
   });
 });
 
+describe("markdownToHtml \u2014 nested lists", () => {
+  it("nests a deeper-indented item inside the item above it", () => {
+    expect(markdownToHtml("- a\n  - b\n    - c\n- d")).toBe(
+      "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ul>",
+    );
+  });
+
+  it("nests a tab-indented numbered list under a bullet", () => {
+    expect(markdownToHtml("- a\n\t1. b\n\t2. c")).toBe(
+      "<ul><li>a<ol><li>b</li><li>c</li></ol></li></ul>",
+    );
+  });
+
+  it("keeps an indented line as more of its item's text", () => {
+    expect(markdownToHtml("1. a\n   more\n2. b")).toBe("<ol><li>a<br>more</li><li>b</li></ol>");
+  });
+
+  it("continues the outer item when text is outdented past a sub-list's marker", () => {
+    expect(markdownToHtml("- a\n\t1. b\n   after")).toBe(
+      "<ul><li>a<ol><li>b</li></ol>after</li></ul>",
+    );
+  });
+
+  it("keeps one list across blank lines between its items", () => {
+    expect(markdownToHtml("1. a\n\n2. b")).toBe("<ol><li>a</li><li>b</li></ol>");
+  });
+
+  it("ends the list at an unindented paragraph", () => {
+    expect(markdownToHtml("- a\n\ntext")).toBe("<ul><li>a</li></ul>\n<p>text</p>");
+  });
+
+  it("starts a sibling sub-list when the marker kind changes at the same depth", () => {
+    expect(markdownToHtml("- a\n  - b\n  1. c")).toBe(
+      "<ul><li>a<ul><li>b</li></ul><ol><li>c</li></ol></li></ul>",
+    );
+  });
+
+  it("keeps a first item indented deeper than the next one in the same list", () => {
+    expect(markdownToHtml(" - a\n- b")).toBe("<ul><li>a</li><li>b</li></ul>");
+  });
+});
+
+describe("markdownToHtml \u2014 tables", () => {
+  it("renders a header, its delimiter row and body rows as a table", () => {
+    expect(markdownToHtml("| A | B |\n| --- | --- |\n| 1 | **2** |")).toBe(
+      "<table><thead><tr><th>A</th><th>B</th></tr></thead>" +
+        "<tbody><tr><td>1</td><td><strong>2</strong></td></tr></tbody></table>",
+    );
+  });
+
+  it("accepts rows without outer pipes and carries column alignment", () => {
+    expect(markdownToHtml("A | B | C\n:-- | :-: | --:\nx | y | z")).toBe(
+      '<table><thead><tr><th align="left">A</th><th align="center">B</th><th align="right">C</th>' +
+        '</tr></thead><tbody><tr><td align="left">x</td><td align="center">y</td>' +
+        '<td align="right">z</td></tr></tbody></table>',
+    );
+  });
+
+  it("pads a short row, truncates a long one and keeps an escaped pipe as text", () => {
+    expect(markdownToHtml("| A | B |\n|---|---|\n| 1 |\n| a \\| b | c | extra |")).toBe(
+      "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody>" +
+        "<tr><td>1</td><td></td></tr><tr><td>a | b</td><td>c</td></tr></tbody></table>",
+    );
+  });
+
+  it("keeps a line break inside a cell, as ADO's editor writes one", () => {
+    expect(markdownToHtml("| A |\n|---|\n| x<br>y |")).toContain("<td>x<br>y</td>");
+  });
+
+  it("ends the table at a blank line and flushes the paragraph above it first", () => {
+    expect(markdownToHtml("intro\n| A |\n|---|\n| 1 |\n\nafter")).toBe(
+      "<p>intro</p>\n<table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody>" +
+        "</table>\n<p>after</p>",
+    );
+  });
+
+  it("leaves a pipe line without a delimiter row as a paragraph", () => {
+    expect(markdownToHtml("a | b\nnot a delimiter")).toBe("<p>a | b<br>not a delimiter</p>");
+  });
+
+  it("refuses a delimiter row whose column count differs from the header", () => {
+    expect(markdownToHtml("| A | B |\n|---|")).toBe("<p>| A | B |<br>|---|</p>");
+  });
+});
+
+describe("markdownToHtml \u2014 ADO's HTML-escaped Markdown", () => {
+  it("does not escape a character reference ADO already wrote a second time", () => {
+    expect(markdownToHtml("`a &amp;&amp; b < c`")).toBe(
+      "<p><code>a &amp;&amp; b &lt; c</code></p>",
+    );
+  });
+
+  it("keeps a link's escaped query string intact", () => {
+    expect(markdownToHtml("[x](https://e.com/?a=1&amp;b=2)")).toBe(
+      '<p><a href="https://e.com/?a=1&amp;b=2">x</a></p>',
+    );
+  });
+
+  it("still escapes a bare ampersand", () => {
+    expect(markdownToHtml("`a && b`")).toBe("<p><code>a &amp;&amp; b</code></p>");
+  });
+});
+
 /** Sanitize `html` and return the resulting markup, so assertions read against real output. */
 function sanitizedHtml(html: string): string {
   const holder = document.createElement("div");
@@ -149,6 +252,16 @@ describe("sanitizeRichText \u2014 what may render", () => {
 
   it("unwraps an unknown element but keeps its text", () => {
     expect(sanitizedHtml("<marquee>still here</marquee>")).toBe("still here");
+  });
+
+  it("keeps a table cell's column alignment and drops any other value", () => {
+    expect(
+      sanitizedHtml('<table><tr><td align="center">a</td><td align="justify">b</td></tr></table>'),
+    ).toBe('<table><tbody><tr><td align="center">a</td><td>b</td></tr></tbody></table>');
+  });
+
+  it("drops an align attribute outside a table cell", () => {
+    expect(sanitizedHtml('<p align="center">a</p>')).toBe("<p>a</p>");
   });
 
   it("drops an HTML comment", () => {
@@ -300,5 +413,53 @@ describe("renderMarkdownText", () => {
     });
     expect(element.querySelector("script")).toBeNull();
     expect(element.querySelector("img")?.hasAttribute("onerror")).toBe(false);
+  });
+});
+
+describe("renderMarkdownText \u2014 lists and tables", () => {
+  /** The inline style of the first element matching `selector` in the rendered `text`. */
+  const styleOf = (text: string, selector: string): CSSStyleDeclaration => {
+    const element = renderMarkdownText(document, { text }).querySelector<HTMLElement>(selector);
+    if (element === null) {
+      throw new Error(`nothing matched ${selector}`);
+    }
+    return element.style;
+  };
+
+  it("restores bullets and indentation that ADO's page styles reset", () => {
+    const style = styleOf("- a", "ul");
+    expect(style.listStyle).toContain("disc");
+    expect(style.paddingLeft).toBe("20px");
+    expect(styleOf("- a", "li").display).toBe("list-item");
+    // ADO's own `li { list-style: none }` must not win over the list's marker.
+    expect(styleOf("- a", "li").listStyle).toBe("inherit");
+  });
+
+  it("changes the bullet at each nesting level and numbers an ordered list", () => {
+    const text = "- a\n  - b\n    - c\n      1. d";
+    expect(styleOf(text, "ul ul").listStyle).toContain("circle");
+    expect(styleOf(text, "ul ul ul").listStyle).toContain("square");
+    expect(styleOf(text, "ol").listStyle).toContain("decimal");
+    expect(styleOf(text, "ul ul").margin).toBe("0px");
+  });
+
+  it("borders table cells, bolds headers and honours column alignment", () => {
+    const text = "| A | B |\n| --- | --: |\n| 1 | 2 |";
+    expect(styleOf(text, "table").overflowX).toBe("auto");
+    expect(styleOf(text, "th").fontWeight).toBe("700");
+    expect(styleOf(text, "td").border).toContain("1px solid");
+    expect(styleOf(text, "td").textAlign).toBe("left");
+    expect(styleOf(text, "td + td").textAlign).toBe("right");
+  });
+
+  it("tints only the header row with the theme's subtle background", () => {
+    const text = "| A | B |\n| --- | --- |\n| 1 | 2 |";
+    expect(styleOf(text, "th").background).toContain("var(--control-background-subtle)");
+    expect(styleOf(text, "td").background).toBe("");
+    // Rich-text tables often build their header row from plain cells.
+    const html = "<table><tr><td>H</td></tr><tr><td>v</td></tr></table>";
+    const cells = renderMarkdownText(document, { text: "", html }).querySelectorAll("td");
+    expect(cells[0]?.style.background).toContain("var(--control-background-subtle)");
+    expect(cells[1]?.style.background).toBe("");
   });
 });

@@ -1,12 +1,28 @@
 import { renderCheckboxFilter } from "../../../common/view-common/control/CheckboxFilter/CheckboxFilter";
-import type { CheckboxFilterSelection } from "../../../common/view-common/control/CheckboxFilter/CheckboxFilter";
+import type {
+  CheckboxFilterOption,
+  CheckboxFilterSelection,
+} from "../../../common/view-common/control/CheckboxFilter/CheckboxFilter";
 
 import type { TagCondition } from "./tagCondition";
+
+/**
+ * A tag a view derives itself rather than reading from Azure DevOps, offered alongside the real ones
+ * but set apart so the reader can tell where it came from.
+ */
+export interface SpecialTagOption {
+  /** The filter value, in display spelling; lower-cased, it is the key items answer with. */
+  value: string;
+  /** What the row reads as. */
+  label: string;
+}
 
 /** What a header's tag filter offers and reports. */
 export interface TagConditionFilterOptions {
   /** The tag vocabulary on offer, in display spelling. */
   tags: readonly string[];
+  /** View-derived tags, listed before `tags` and emphasized. Their values must not collide with tags. */
+  specialTags?: readonly SpecialTagOption[];
   /** The condition currently narrowing the board, keyed in lower case. */
   condition: TagCondition;
   /** Called with the new condition on every tick, so the board can narrow immediately. */
@@ -40,12 +56,17 @@ export function renderTagConditionFilter(
   options: TagConditionFilterOptions,
 ): HTMLElement {
   const { required, excluded, matchAll } = options.condition;
+  const offered: CheckboxFilterOption[] = [
+    ...(options.specialTags ?? []).map((tag) => ({ ...tag, emphasized: true })),
+    ...options.tags.map((tag) => ({ value: tag })),
+  ];
+  const values = offered.map((option) => option.value);
   return renderCheckboxFilter(doc, {
     label: "Tags",
     classPrefix: TAG_FILTER_CLASS_PREFIX,
-    options: options.tags.map((tag) => ({ value: tag })),
-    selected: options.tags.filter((tag) => required.has(tag.toLowerCase())),
-    excluded: options.tags.filter((tag) => excluded.has(tag.toLowerCase())),
+    options: offered,
+    selected: values.filter((value) => required.has(value.toLowerCase())),
+    excluded: values.filter((value) => excluded.has(value.toLowerCase())),
     matchAll,
     combining: true,
     searchPlaceholder: "Search tags",

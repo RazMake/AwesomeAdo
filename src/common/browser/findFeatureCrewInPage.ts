@@ -3,7 +3,9 @@
  * strips types), so referencing this from the injected function below does not break its
  * self-contained serialization.
  */
-type FeatureCrewFind = { id: number; rev: number; description: string };
+type FeatureCrewRoster = { id: number; rev: number; description: string };
+/** The oldest roster linked to the root, plus every newer duplicate linked to the same root. */
+type FeatureCrewFind = FeatureCrewRoster & { duplicates: FeatureCrewRoster[] };
 
 /**
  * Find an existing feature-crew work item by matching title, type, state, and the affectedBy link to
@@ -33,35 +35,51 @@ export function findFeatureCrewInPage(
 
   // Escape single quotes by doubling them for WIQL.
   const escapeWiql = (value: string): string => value.replace(/'/g, "''");
-  const query = `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Title] = '${escapeWiql(title)}' AND [System.WorkItemType] = '${escapeWiql(typeName)}' AND [System.State] = '${escapeWiql(state)}'`;
+  // A one-hop LINK query scoped to this board's root. A flat title/type/state query matched every
+  // board's roster in the project; once a project held more than MAX_CANDIDATES of them, this
+  // board's roster fell outside the capped list, was never found, and every reconcile created a
+  // fresh tag-less roster — so picked tags vanished on the next load.
+  const query =
+    `SELECT [System.Id] FROM WorkItemLinks WHERE ` +
+    `([Source].[System.TeamProject] = @project AND [Source].[System.Title] = '${escapeWiql(title)}' ` +
+    `AND [Source].[System.WorkItemType] = '${escapeWiql(typeName)}' ` +
+    `AND [Source].[System.State] = '${escapeWiql(state)}') ` +
+    `AND ([System.Links.LinkType] = '${escapeWiql(affectedByRel)}') ` +
+    `AND ([Target].[System.Id] = ${rootIdString}) MODE (MustContain)`;
 
   // Shared "read JSON, degrade to null on any non-ok / failure" fetch used for both the WIQL search
   // and each candidate read, so the two paths cannot drift apart. Inline (not imported) because the
   // whole function is serialized into the ADO MAIN world.
   // Never cached: a stale candidate body carries an outdated rev and relations.
   const getJson = (url: string, init: RequestInit): Promise<unknown> =>
-    fetch(url, { ...init, cache: "no-store" })
+    fetch(url, { ...init, credentials: "include", cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
       .catch(() => null);
 
-  // Read the WIQL-matched ids, capped so a corrupt/huge result can never fan out into an unbounded
-  // number of per-item reads below.
+  // Read the source ids of the link rows pointing at the root, oldest (lowest id) first so the same
+  // roster is always chosen even when earlier failures left duplicates behind. Capped so a corrupt or
+  // huge result can never fan out into an unbounded number of per-item reads below.
+  // The roster id a link row names, or null unless the row is an affectedBy link to this root.
+  const linkSourceId = (link: unknown): number | null => {
+    const entry = link as { rel?: unknown; source?: unknown; target?: unknown } | null;
+    const sourceId = (entry?.source as { id?: unknown } | null | undefined)?.id;
+    const targetId = (entry?.target as { id?: unknown } | null | undefined)?.id;
+    const linksRoot = entry?.rel === affectedByRel && targetId === rootId;
+    return linksRoot && typeof sourceId === "number" ? sourceId : null;
+  };
   const collectCandidateIds = (wiqlBody: unknown): number[] => {
-    const workItems = (wiqlBody as { workItems?: unknown } | null)?.workItems;
-    const ids: number[] = [];
-    if (Array.isArray(workItems)) {
-      for (const item of workItems) {
-        const id = (item as { id?: unknown } | null)?.id;
-        if (typeof id === "number") ids.push(id);
-        if (ids.length >= MAX_CANDIDATES) break;
-      }
+    const links = (wiqlBody as { workItemRelations?: unknown } | null)?.workItemRelations;
+    const ids = new Set<number>();
+    for (const link of Array.isArray(links) ? links : []) {
+      const sourceId = linkSourceId(link);
+      if (sourceId !== null) ids.add(sourceId);
     }
-    return ids;
+    return [...ids].sort((a, b) => a - b).slice(0, MAX_CANDIDATES);
   };
 
   // A candidate is the crew item only if it carries the affectedBy relation pointing at the root; on
-  // a match return its id/rev/description, otherwise null so the caller tries the next candidate.
-  const readMatch = (itemBody: unknown, candidateId: number): FeatureCrewFind | null => {
+  // a match return its id/rev/description, otherwise null so it is dropped.
+  const readMatch = (itemBody: unknown, candidateId: number): FeatureCrewRoster | null => {
     const relations = (itemBody as { relations?: unknown } | null)?.relations;
     if (!Array.isArray(relations)) return null;
     const linksRoot = relations.some((relation) => {
@@ -86,21 +104,25 @@ export function findFeatureCrewInPage(
     };
   };
 
-  // Walk the candidates in order, resolving at the first real match; sequential (not parallel) so a
-  // match short-circuits the remaining per-item reads.
-  const checkCandidate = (ids: number[], index: number): Promise<FeatureCrewFind | null> => {
-    if (index >= ids.length) return Promise.resolve(null);
-    const candidateId = ids[index];
-    const url = `${itemBaseUrl}/${candidateId}?$expand=relations&api-version=7.1`;
-    return getJson(url, { credentials: "include", headers: { Accept: "application/json" } }).then(
-      (itemBody) => readMatch(itemBody, candidateId ?? 0) ?? checkCandidate(ids, index + 1),
-    );
+  const readCandidate = (candidateId: number): Promise<FeatureCrewRoster | null> =>
+    getJson(`${itemBaseUrl}/${candidateId}?$expand=relations&api-version=7.1`, {
+      headers: { Accept: "application/json" },
+    }).then((itemBody) => readMatch(itemBody, candidateId));
+
+  // Every verified candidate is read, not just the first: rosters an earlier build duplicated may
+  // hold the tags the user picked, so the oldest is adopted and the rest are handed back as
+  // duplicates for the caller to fold in and retire.
+  const pickRoster = (matches: (FeatureCrewRoster | null)[]): FeatureCrewFind | null => {
+    const rosters = matches.filter((match): match is FeatureCrewRoster => match !== null);
+    const [primary, ...duplicates] = rosters;
+    return primary === undefined ? null : { ...primary, duplicates };
   };
 
   return getJson(wiqlUrl, {
     method: "POST",
-    credentials: "include",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     body: JSON.stringify({ query }),
-  }).then((wiqlBody) => checkCandidate(collectCandidateIds(wiqlBody), 0));
+  })
+    .then((wiqlBody) => Promise.all(collectCandidateIds(wiqlBody).map(readCandidate)))
+    .then(pickRoster);
 }

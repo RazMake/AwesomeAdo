@@ -14,6 +14,16 @@ function jsonResponse(body: unknown, ok = true): Response {
   return { ok, json: () => Promise.resolve(body) } as unknown as Response;
 }
 
+/** A one-hop link-query body whose `ids` each carry the affectedBy link to the root. */
+function linkedCandidates(...ids: number[]): { workItemRelations: unknown[] } {
+  return {
+    workItemRelations: ids.flatMap((id) => [
+      { rel: null, source: null, target: { id } },
+      { rel: AFFECTED_BY_REL, source: { id }, target: { id: ROOT_ID } },
+    ]),
+  };
+}
+
 let originalFetch: typeof globalThis.fetch;
 
 beforeEach(() => {
@@ -26,7 +36,7 @@ afterEach(() => {
 
 describe("findFeatureCrewInPage - match resolution", () => {
   it("finds the matching candidate and returns { id, rev, description }, with single-quote escaping in the WIQL", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }] };
+    const wiqlBody = linkedCandidates(100);
     const itemBody = {
       id: 100,
       rev: 5,
@@ -62,16 +72,71 @@ describe("findFeatureCrewInPage - match resolution", () => {
     expect(wiqlCall).toBeDefined();
     const parsedWiql = JSON.parse((wiqlCall?.[1]?.body as string) ?? "{}") as { query: string };
     expect(parsedWiql.query).toContain("'Type''With''Quotes'");
+    // Scoped to rosters linked to THIS root, so other boards' rosters can never crowd it out.
+    expect(parsedWiql.query).toContain("FROM WorkItemLinks");
+    expect(parsedWiql.query).toContain(`[System.Links.LinkType] = '${AFFECTED_BY_REL}'`);
+    expect(parsedWiql.query).toContain(`[Target].[System.Id] = ${ROOT_ID}`);
     // A cached candidate read would hand back an outdated rev and relations.
     expect(fetchMock.mock.calls.every((call) => call[1]?.cache === "no-store")).toBe(true);
 
-    expect(result).toEqual({ id: 100, rev: 5, description: "Test description" });
+    expect(result).toEqual({ id: 100, rev: 5, description: "Test description", duplicates: [] });
+  });
+});
+
+describe("findFeatureCrewInPage - roster selection", () => {
+  it("adopts the oldest roster linked to the root, returns newer ones as duplicates, and ignores links to other roots", async () => {
+    // The live failure: a project full of other boards' rosters pushed this board's past the
+    // candidate cap, so every reconcile created another tag-less duplicate.
+    const wiqlBody = {
+      workItemRelations: [
+        { rel: AFFECTED_BY_REL, source: { id: 5 }, target: { id: 999 } },
+        ...linkedCandidates(300, 200).workItemRelations,
+      ],
+    };
+    const fetchMock = vi.fn((url: string) => {
+      if (url === WIQL_URL) {
+        return Promise.resolve(jsonResponse(wiqlBody));
+      }
+      const id = Number(/\/(\d+)\?/.exec(url)?.[1]);
+      return Promise.resolve(
+        jsonResponse({
+          id,
+          rev: 1,
+          fields: { "System.Description": `roster ${id}` },
+          relations: [
+            { rel: AFFECTED_BY_REL, url: `https://ado.example/_apis/wit/workitems/${ROOT_ID}` },
+          ],
+        }),
+      );
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const result = await findFeatureCrewInPage(
+      WIQL_URL,
+      ITEM_BASE_URL,
+      ROOT_ID,
+      TITLE,
+      TYPE_NAME,
+      STATE,
+      AFFECTED_BY_REL,
+    );
+
+    expect(result).toEqual({
+      id: 200,
+      rev: 1,
+      description: "roster 200",
+      // Newer rosters come back too, so tags an older build stranded on them can be recovered.
+      duplicates: [{ id: 300, rev: 1, description: "roster 300" }],
+    });
+    expect(fetchMock.mock.calls.map((call) => call[0])).not.toContainEqual(
+      expect.stringContaining("/5?"),
+    );
   });
 });
 
 describe("findFeatureCrewInPage - prefix-lookalike disambiguation", () => {
   it("skips a candidate whose relation url last segment is a prefix lookalike (12 vs 123) and picks the truly-linked one", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }, { id: 101 }] };
+    const wiqlBody = linkedCandidates(100, 101);
 
     const fetchMock = vi.fn((url: string) => {
       if (url === WIQL_URL) {
@@ -116,7 +181,7 @@ describe("findFeatureCrewInPage - prefix-lookalike disambiguation", () => {
       AFFECTED_BY_REL,
     );
 
-    expect(result).toEqual({ id: 101, rev: 2, description: "Correct match" });
+    expect(result).toEqual({ id: 101, rev: 2, description: "Correct match", duplicates: [] });
   });
 
   it("returns null when the WIQL response is not ok", async () => {
@@ -140,7 +205,7 @@ describe("findFeatureCrewInPage - prefix-lookalike disambiguation", () => {
 
 describe("findFeatureCrewInPage - no-match cases", () => {
   it("returns null when no candidate has the affectedBy relation to root", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }] };
+    const wiqlBody = linkedCandidates(100);
     const itemBody = {
       id: 100,
       rev: 1,
@@ -169,7 +234,7 @@ describe("findFeatureCrewInPage - no-match cases", () => {
   });
 
   it("treats a candidate with no relations array (or non-array relations) as no-match and continues", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }, { id: 101 }] };
+    const wiqlBody = linkedCandidates(100, 101);
 
     const fetchMock = vi.fn((url: string) => {
       if (url === WIQL_URL) {
@@ -206,13 +271,13 @@ describe("findFeatureCrewInPage - no-match cases", () => {
       AFFECTED_BY_REL,
     );
 
-    expect(result).toEqual({ id: 101, rev: 2, description: "Has relations" });
+    expect(result).toEqual({ id: 101, rev: 2, description: "Has relations", duplicates: [] });
   });
 });
 
 describe("findFeatureCrewInPage - candidate GET resilience", () => {
   it("tolerates a candidate GET returning non-ok and continues to the next candidate", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }, { id: 101 }] };
+    const wiqlBody = linkedCandidates(100, 101);
 
     const fetchMock = vi.fn((url: string) => {
       if (url === WIQL_URL) {
@@ -247,7 +312,7 @@ describe("findFeatureCrewInPage - candidate GET resilience", () => {
       AFFECTED_BY_REL,
     );
 
-    expect(result).toEqual({ id: 101, rev: 3, description: "Second candidate" });
+    expect(result).toEqual({ id: 101, rev: 3, description: "Second candidate", duplicates: [] });
   });
 
   it("returns null when the WIQL fetch rejects", async () => {
@@ -267,10 +332,10 @@ describe("findFeatureCrewInPage - candidate GET resilience", () => {
     expect(result).toBeNull();
   });
 
-  it("returns null when the WIQL body has no workItems array", async () => {
+  it("returns null when the WIQL body has no workItemRelations array", async () => {
     const fetchMock = vi.fn((url: string) => {
       if (url === WIQL_URL) {
-        return Promise.resolve(jsonResponse({ someOtherField: "value" }));
+        return Promise.resolve(jsonResponse({ workItems: [{ id: 100 }] }));
       }
       throw new Error(`unexpected url ${url}`);
     });
@@ -292,7 +357,7 @@ describe("findFeatureCrewInPage - candidate GET resilience", () => {
 
 describe("findFeatureCrewInPage - url and field normalization", () => {
   it("handles a relation url with a query string by stripping it before matching", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }] };
+    const wiqlBody = linkedCandidates(100);
     const itemBody = {
       id: 100,
       rev: 1,
@@ -323,11 +388,11 @@ describe("findFeatureCrewInPage - url and field normalization", () => {
       AFFECTED_BY_REL,
     );
 
-    expect(result).toEqual({ id: 100, rev: 1, description: "Has query string" });
+    expect(result).toEqual({ id: 100, rev: 1, description: "Has query string", duplicates: [] });
   });
 
   it("defaults rev to 0 and description to empty string when fields are absent", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }] };
+    const wiqlBody = linkedCandidates(100);
     const itemBody = {
       id: 100,
       relations: [
@@ -353,13 +418,13 @@ describe("findFeatureCrewInPage - url and field normalization", () => {
       AFFECTED_BY_REL,
     );
 
-    expect(result).toEqual({ id: 100, rev: 0, description: "" });
+    expect(result).toEqual({ id: 100, rev: 0, description: "", duplicates: [] });
   });
 });
 
 describe("findFeatureCrewInPage - id and description fallbacks", () => {
   it("uses candidateId when item body id is not a number, and empty string when description is not a string", async () => {
-    const wiqlBody = { workItems: [{ id: 200 }] };
+    const wiqlBody = linkedCandidates(200);
     const itemBody = {
       id: "not-a-number",
       rev: "also-not-a-number",
@@ -387,12 +452,11 @@ describe("findFeatureCrewInPage - id and description fallbacks", () => {
       AFFECTED_BY_REL,
     );
 
-    expect(result).toEqual({ id: 200, rev: 0, description: "" });
+    expect(result).toEqual({ id: 200, rev: 0, description: "", duplicates: [] });
   });
 
   it("caps the candidate list at 20 items even when WIQL returns more", async () => {
-    const workItems = Array.from({ length: 50 }, (_, i) => ({ id: i + 1 }));
-    const wiqlBody = { workItems };
+    const wiqlBody = linkedCandidates(...Array.from({ length: 50 }, (_, i) => i + 1));
 
     let candidateCheckCount = 0;
     const fetchMock = vi.fn((url: string) => {
@@ -422,7 +486,7 @@ describe("findFeatureCrewInPage - id and description fallbacks", () => {
 
 describe("findFeatureCrewInPage - candidate capping and rejection", () => {
   it("tolerates a candidate GET fetch rejection and continues to the next candidate", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }, { id: 101 }] };
+    const wiqlBody = linkedCandidates(100, 101);
 
     const fetchMock = vi.fn((url: string) => {
       if (url === WIQL_URL) {
@@ -457,11 +521,19 @@ describe("findFeatureCrewInPage - candidate capping and rejection", () => {
       AFFECTED_BY_REL,
     );
 
-    expect(result).toEqual({ id: 101, rev: 4, description: "Survived rejection" });
+    expect(result).toEqual({ id: 101, rev: 4, description: "Survived rejection", duplicates: [] });
   });
 
-  it("returns null when WIQL returns workItems with no numeric ids", async () => {
-    const wiqlBody = { workItems: [{ id: "not-a-number" }, { id: null }, null, "not-an-object"] };
+  it("returns null when no link row carries a numeric source linked to the root", async () => {
+    const wiqlBody = {
+      workItemRelations: [
+        { rel: null, source: null, target: { id: 100 } },
+        { rel: AFFECTED_BY_REL, source: { id: "not-a-number" }, target: { id: ROOT_ID } },
+        { rel: AFFECTED_BY_REL, source: null, target: { id: ROOT_ID } },
+        null,
+        "not-an-object",
+      ],
+    };
 
     const fetchMock = vi.fn(() => Promise.resolve(jsonResponse(wiqlBody)));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -484,7 +556,7 @@ describe("findFeatureCrewInPage - candidate capping and rejection", () => {
 
 describe("findFeatureCrewInPage - relation filtering", () => {
   it("skips relations that are not objects or are null and continues checking", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }] };
+    const wiqlBody = linkedCandidates(100);
     const itemBody = {
       id: 100,
       rev: 1,
@@ -514,11 +586,16 @@ describe("findFeatureCrewInPage - relation filtering", () => {
       AFFECTED_BY_REL,
     );
 
-    expect(result).toEqual({ id: 100, rev: 1, description: "Has invalid relations" });
+    expect(result).toEqual({
+      id: 100,
+      rev: 1,
+      description: "Has invalid relations",
+      duplicates: [],
+    });
   });
 
   it("skips relations with non-string url or mismatched rel and continues checking", async () => {
-    const wiqlBody = { workItems: [{ id: 100 }] };
+    const wiqlBody = linkedCandidates(100);
     const itemBody = {
       id: 100,
       rev: 1,
@@ -548,6 +625,11 @@ describe("findFeatureCrewInPage - relation filtering", () => {
       AFFECTED_BY_REL,
     );
 
-    expect(result).toEqual({ id: 100, rev: 1, description: "Has various rel issues" });
+    expect(result).toEqual({
+      id: 100,
+      rev: 1,
+      description: "Has various rel issues",
+      duplicates: [],
+    });
   });
 });

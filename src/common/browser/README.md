@@ -694,12 +694,22 @@ code depends on `IFeatureCrewWriter`.
 ### `findFeatureCrewInPage(...)` — `findFeatureCrewInPage.ts`
 
 The self-contained function the **background worker** injects into the ADO tab's MAIN world to locate
-an existing Feature Crew item without creating a duplicate. It POSTs a WIQL query for items matching
-the fixed title, the (last-configured) type, and the `Removed` state, then reads each candidate's
-relations and returns the first whose `Affects-Reverse` link points at the project root id — telling
-a real Feature Crew item apart from an unrelated same-titled one in another project. Returns
-`{ id, rev, description }` or `null` when none matches. Serialized with `Function.prototype.toString`,
-so it references only its parameters and page globals.
+an existing Feature Crew item without creating a duplicate. It POSTs a one-hop WIQL link query for
+items matching the fixed title, the (last-configured) type, and the `Removed` state that carry an
+`Affects-Reverse` link to the board's root id, so other boards' rosters in the same project never
+crowd it out. It then re-checks every candidate's relations and adopts the oldest verified roster.
+Returns `{ id, rev, description, duplicates }`, where `duplicates` lists every newer verified roster
+for the same root (their tags are folded into the adopted one), or `null` when none matches.
+Serialized with `Function.prototype.toString`, so it references only its parameters and page
+globals.
+
+### `retireFeatureCrewDuplicatesInPage(requests)` — `retireFeatureCrewDuplicatesInPage.ts`
+
+The self-contained MAIN-world function the **background worker** injects after a reconcile has
+folded duplicate rosters into the adopted one. It renames each duplicate to
+`Feature Crew (merged into #<id>)` behind a `/rev` test op, so the title-matched lookup never finds it
+again, and resolves `{ retired, failures }`. A duplicate changed since the lookup fails its guard and
+stays matchable, so its newer tag is recovered on the next load.
 
 ### `applyFeatureCrewInPage(config)` — `applyFeatureCrewInPage.ts`
 

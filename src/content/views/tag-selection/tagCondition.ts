@@ -1,4 +1,5 @@
 import type { TrackedWorkItem } from "../../../common/ado/TrackedWorkItem";
+import type { ILogger } from "../../../common/logging/ILogger";
 
 /**
  * The condition a header's tag filter currently expresses, all keys lower-cased.
@@ -31,6 +32,12 @@ export function tagKeys(item: TrackedWorkItem): string[] {
 }
 
 /**
+ * Which lower-cased keys an item answers a tag condition with. `tagKeys` unless a view also treats
+ * something other than the item's Azure DevOps tags (e.g. a title prefix) as a tag.
+ */
+export type TagKeysOf = (item: TrackedWorkItem) => readonly string[];
+
+/**
  * Every distinct Azure DevOps tag worn by any of `items`, minus `excluded`, ordered
  * case-insensitively.
  */
@@ -54,16 +61,24 @@ export function tagsInUse(
 }
 
 /** Whether an item carries every tag the condition requires, or any one of them. */
-export function carriesRequiredTags(item: TrackedWorkItem, condition: TagCondition): boolean {
-  const worn = new Set(tagKeys(item));
+export function carriesRequiredTags(
+  item: TrackedWorkItem,
+  condition: TagCondition,
+  keysOf: TagKeysOf = tagKeys,
+): boolean {
+  const worn = new Set(keysOf(item));
   return condition.matchAll
     ? [...condition.required].every((tag) => worn.has(tag))
     : [...condition.required].some((tag) => worn.has(tag));
 }
 
 /** Whether an item carries any tag the condition rules out. */
-export function carriesExcludedTag(item: TrackedWorkItem, condition: TagCondition): boolean {
-  return tagKeys(item).some((tag) => condition.excluded.has(tag));
+export function carriesExcludedTag(
+  item: TrackedWorkItem,
+  condition: TagCondition,
+  keysOf: TagKeysOf = tagKeys,
+): boolean {
+  return keysOf(item).some((tag) => condition.excluded.has(tag));
 }
 
 /**
@@ -73,6 +88,25 @@ export function carriesExcludedTag(item: TrackedWorkItem, condition: TagConditio
 export function matchesTagCondition(item: TrackedWorkItem, condition: TagCondition): boolean {
   if (carriesExcludedTag(item, condition)) return false;
   return condition.required.size === 0 || carriesRequiredTags(item, condition);
+}
+
+/**
+ * Drop condition tags no longer offered (see `pruneTagCondition`) and log which ones went, so a
+ * board that silently lost part of its filter can be explained from Diagnostics.
+ */
+export function retainOfferedTags(
+  condition: TagCondition,
+  available: readonly string[],
+  logger: ILogger,
+  viewName: string,
+): TagCondition {
+  const pruned = pruneTagCondition(condition, available);
+  if (pruned.dropped.length > 0) {
+    logger.info(
+      `${viewName} dropped tag filter(s) no item wears any more: ${pruned.dropped.join(", ")}.`,
+    );
+  }
+  return pruned.condition;
 }
 
 /** The condition in one log-readable phrase, so a diagnostics reader can reconstruct the board. */

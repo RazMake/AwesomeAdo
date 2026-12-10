@@ -37,8 +37,14 @@ Returns a `<div class="awesomeado-markdown">` containing the rendered content.
 
 ## What it renders
 
-- **Markdown**: headings, bullet and numbered lists, blockquotes, horizontal rules, fenced and inline
-  code, links, images, bold, italic, strikethrough.
+- **Markdown**: headings, bullet and numbered lists (nested by indentation, a tab counting as one
+  level), GitHub-style tables (with `:--` column alignment and `<br>` line breaks inside cells),
+  blockquotes, horizontal rules, fenced and inline code, links, images, bold, italic, strikethrough.
+  Character references ADO already escaped in the stored Markdown (`&amp;`, `&nbsp;`) are kept,
+  never escaped twice.
+- **Lists and tables** get their bullets, numbers, indentation and cell borders inline, because the
+  ADO page's own styles reset them; a table's header row gets the theme's subtle background, and a
+  table wider than the panel scrolls inside its own box.
 - **Rich-text HTML**: an ADO `System.Description` (or an HTML-format note) passes through the same
   allowlist, so existing items render as they do in ADO.
 - **Images**: ADO attachment images load directly. The view runs inside the ADO page, so an

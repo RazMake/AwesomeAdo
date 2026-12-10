@@ -58,11 +58,11 @@ view answers "what is going on across all of them?" for a query that returns **m
   `NewWorkItemValues` the caller persists.
 - `NewProjectRow.ts` → `renderNewProjectRow(options)` — the inline "add a project" row, including the
   sprint field it opens on the team's current iteration.
-- `projectTags.ts` → `queryWideTags(roots)`, `queryWideTagNames(roots)`, and
-  `idsKeptByTagCondition(roots, condition)` — the tags that are the query's own condition
-  (lower-cased for comparison, and as spelled for writing), and which hierarchy items a tag condition
-  keeps. The condition itself, its dropdown, and its `tags` / `notTags` / `tagMatch` URL contract are
-  shared with other boards from [`../tag-selection`](../tag-selection/README.md).
+- `projectTags.ts` → `queryWideTags(roots)` and `queryWideTagNames(roots)` — the tags that are the
+  query's own condition (lower-cased for comparison, and as spelled for writing). The condition
+  itself, which hierarchy items it keeps (`idsKeptByTagCondition`), its dropdown, and its `tags` /
+  `notTags` / `tagMatch` URL contract are shared with other boards from
+  [`../tag-selection`](../tag-selection/README.md).
 
 ## The page URL is the board's shareable filter
 
@@ -141,8 +141,8 @@ URL is left untouched.
   the `Any`/`All` switch decides whether one required tag is enough or all of them must be present:
   "these two but not that one" is one condition. A required match brings its ancestors (so the
   project stays reachable) and its whole subtree (so a match never looks childless) with it. An
-  excluded tag removes every project that **contains** it anywhere beneath them, which is what "show
-  me the projects not using X" means. The dropdown carries a quick-search because a team's tag
+  excluded tag removes every item that **wears** it, together with the work beneath that item;
+  untagged projects above it stay listed. The dropdown carries a quick-search because a team's tag
   vocabulary is unbounded. Every tick narrows the board immediately, because the reader is building
   the condition by watching what it leaves behind — waiting for the dropdown to close would make them
   state the whole thing blind. That is only possible because a filter change repaints the **list**

@@ -52,6 +52,26 @@ describe("renderCheckboxFilter - marking each instance", () => {
     expect(row.querySelector<HTMLInputElement>("input")?.value).toBe("Project\\Web");
   });
 
+  it.each([false, true])(
+    "sets an emphasized option apart in bold (single-select: %s)",
+    (single) => {
+      const { handle } = mount({
+        singleSelect: single,
+        options: [{ value: "[Beta]", label: "Beta", emphasized: true }, { value: "api" }],
+      });
+      open(handle);
+      const [special, plain] = optionRows(handle);
+      const emphasis = special!.querySelector<HTMLElement>(
+        `.awesomeado-checkbox-filter__emphasized`,
+      );
+
+      expect(emphasis?.textContent).toBe("Beta");
+      expect(emphasis?.style.fontWeight).toBe("700");
+      expect(plain!.querySelector(".awesomeado-checkbox-filter__emphasized")).toBeNull();
+      expect(plain!.textContent).toBe("api");
+    },
+  );
+
   it("keeps its compact trigger label together when a header becomes narrow", () => {
     const { handle } = mount();
     const trigger = handle.element.querySelector<HTMLButtonElement>(`.${PREFIX}__trigger`)!;

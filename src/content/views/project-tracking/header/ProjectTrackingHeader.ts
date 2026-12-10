@@ -74,6 +74,8 @@ export interface ProjectTrackingHeaderOptions {
   areaPathFilter: HTMLElement;
   /** The compact Assigned To filter, grouped with the other narrowing controls. */
   assignedToFilter: HTMLElement;
+  /** The Tags filter, the last narrowing control before refresh. */
+  tagFilter: HTMLElement;
   /**
    * The write-queue status indicator, mounted in the tile's top-right corner beside the ordering
    * indicator so it reports in-flight saves without disturbing the title band. Null/omitted simply
@@ -181,15 +183,17 @@ function renderHeaderActions(
     "flex-wrap:wrap",
     "justify-content:flex-end",
   ].join(";");
-  for (const control of [
+  const narrowingControls = [
     options.resolvedFilter,
     options.assignedToFilter,
     options.areaPathFilter,
-  ]) {
+    options.tagFilter,
+  ];
+  for (const control of narrowingControls) {
     control.style.flex = "0 0 auto";
     control.style.whiteSpace = "nowrap";
   }
-  narrowing.append(options.resolvedFilter, options.assignedToFilter, options.areaPathFilter);
+  narrowing.append(...narrowingControls);
 
   filters.append(narrowing, refresh);
   return filters;

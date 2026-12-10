@@ -73,6 +73,7 @@ function renderFields(options: NewConsumerFormOptions, changed: () => void): Con
     className: `${PREFIX}__service-name`,
     help: SERVICE_NAME_HELP,
     maxLength: TITLE_MAX_LENGTH,
+    wrapSelection: true,
   });
   const clientId = renderFormTextField(doc, {
     className: `${PREFIX}__client-id`,

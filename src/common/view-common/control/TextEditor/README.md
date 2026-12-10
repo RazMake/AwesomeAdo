@@ -35,19 +35,20 @@ const describe = renderTextEditor(document, {
 
 ### `renderTextEditor(doc, options): HTMLElement`
 
-| Option        | Meaning                                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------ |
-| `initialText` | The text the editor opens on — empty for a new value, the existing **source** for a correction.              |
-| `submitLabel` | The confirm button's label (`"Add"` / `"Save"`).                                                             |
-| `singleLine`  | Renders a one-line `<input>` instead of the multi-line Markdown `<textarea>`. Defaults to multi-line.        |
-| `maxLength`   | Characters the field accepts; omitted leaves it unbounded.                                                   |
-| `rows`        | Lines the multi-line box opens at (default 3). Ignored for a one-line field.                                 |
-| `placeholder` | Hint text; omitted uses the hint matching the shape.                                                         |
-| `mentions`    | `{ userDirectory, logger, mentionNames? }` enables typed `@` identity suggestions in a multi-line field.     |
-| `images`      | `{ uploader, logger }` stores pasted images in Azure DevOps and embeds them, in a multi-line field.          |
-| `allowEmpty`  | Whether submitting nothing is meaningful. Default `false` (the empty field is inert); `true` lets it clear.  |
-| `onSubmit`    | `(text) => Promise<boolean>` — resolve `true` to close, `false` to keep the editor open with the text in it. |
-| `onCancel`    | Abandon the edit and put the surface back as it was.                                                         |
+| Option          | Meaning                                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `initialText`   | The text the editor opens on — empty for a new value, the existing **source** for a correction.              |
+| `submitLabel`   | The confirm button's label (`"Add"` / `"Save"`).                                                             |
+| `singleLine`    | Renders a one-line `<input>` instead of the multi-line Markdown `<textarea>`. Defaults to multi-line.        |
+| `maxLength`     | Characters the field accepts; omitted leaves it unbounded.                                                   |
+| `rows`          | Lines the multi-line box opens at (default 3). Ignored for a one-line field.                                 |
+| `placeholder`   | Hint text; omitted uses the hint matching the shape.                                                         |
+| `mentions`      | `{ userDirectory, logger, mentionNames? }` enables typed `@` identity suggestions in a multi-line field.     |
+| `images`        | `{ uploader, logger }` stores pasted images in Azure DevOps and embeds them, in a multi-line field.          |
+| `wrapSelection` | Lets a one-line field (a title) wrap a selection as described below. Always on for a multi-line field.       |
+| `allowEmpty`    | Whether submitting nothing is meaningful. Default `false` (the empty field is inert); `true` lets it clear.  |
+| `onSubmit`      | `(text) => Promise<boolean>` — resolve `true` to close, `false` to keep the editor open with the text in it. |
+| `onCancel`      | Abandon the edit and put the surface back as it was.                                                         |
 
 `createEditorButton(doc, label, primary)` builds the same compact themed button for other menu
 panels, so their Set/Cancel pair matches the editor's.
@@ -60,6 +61,12 @@ panels, so their Set/Cancel pair matches the editor's.
 - **Markdown.** `Ctrl`/`Cmd`+`B` wraps the selection in `**`; with no selection it inserts `****`
   with the caret between them. `Ctrl`/`Cmd`+`I` does the same with `_`. Pasting one HTTP(S) URL
   inserts `[](url)` and leaves the caret in the empty label.
+- **Wrapping a selection.** Typing `` ` ``, `'`, `"`, `*` or `_` over a non-empty selection puts the
+  character on both sides; `(` and `[` wrap it in `()` / `[]`. The same words stay selected. With
+  nothing selected the character is typed normally, and a `Ctrl`/`Cmd` chord is left alone (AltGr,
+  which is `Ctrl`+`Alt`, still wraps). Always on in a multi-line box; a one-line field opts in with
+  `wrapSelection` (titles do; a tag name does not). `enableSelectionWrapping(input)` in
+  `selectionWrapping.ts` gives a plain `<input>` the same behaviour.
 - **Pasted images.** In an image-enabled field, pasting a picture (a screenshot, a copied image
   file) uploads it as an Azure DevOps work item attachment and embeds it as `![name](url)` — what
   ADO's own editor stores. A `![Uploading image N…]()` placeholder marks the spot while the upload
@@ -73,8 +80,9 @@ panels, so their Set/Cancel pair matches the editor's.
   A save that resolves `true` keeps them, even though it typically unmounts the editor first; one
   that resolves `false` keeps them only while the editor stays to be saved again. An image whose
   placeholder was deleted before it landed is removed at once. Only a failed clean-up is logged.
-- **Mentions.** In a mention-enabled field, `@` after the start of the field, a space, `.`, `/`, `\`,
-  or Tab opens an identity list with no second search box. The text after `@` is the query; Up/Down
+- **Mentions.** In a mention-enabled field, `@` after the start of the field, any whitespace (a new
+  line included), `.`, `/`, `\`, `(`, `[`, `"`, or `'` opens an identity list with no second search
+  box; a mid-word `@` (an email address) does not. The text after `@` is the query; Up/Down
   changes the highlighted person and Enter inserts them. The list opens
   against the `@` itself — under the line being typed, not under the bottom of a box that may be
   many lines tall. A mention always reads as the **person** — `@Ada Lovelace`, in the same purple it

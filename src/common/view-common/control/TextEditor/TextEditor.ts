@@ -31,6 +31,11 @@ export interface TextEditorOptions {
    */
   images?: TextEditorImageOptions;
   /**
+   * Typing `` ` `` `'` `"` `*` `_` `(` or `[` over a selection wraps it instead of replacing it.
+   * Always on for the multi-line box; a one-line field opts in (a title does, a tag name does not).
+   */
+  wrapSelection?: boolean;
+  /**
    * Whether submitting nothing is meaningful. False (the default) makes the empty field inert, which
    * is right for a value that must exist; true lets an author CLEAR one that need not.
    */
@@ -89,6 +94,7 @@ export function renderTextEditor(doc: Document, options: TextEditorOptions): HTM
     placeholder: options.placeholder ?? (singleLine ? SINGLE_LINE_HINT : MULTILINE_HINT),
     mentions: options.mentions,
     images: options.images,
+    wrapSelection: options.wrapSelection,
     onInput: () => refreshSubmit(),
   });
   root.append(field.element, buttons);

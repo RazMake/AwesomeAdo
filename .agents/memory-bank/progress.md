@@ -308,6 +308,15 @@ This is a flattened snapshot of what exists now, not a build log.
   so team pull, reload, and file export retain the default paths.
   The item right-click menu reuses the same eligible paths and labels to change `System.AreaPath`,
   omitting the item's current value and showing complete paths as tooltips.
+- **Project Tracking Tags filter and title tags** (`project-tracking/title-tags`): the header's last
+  narrowing control is the catalog's shared tag condition (`tag-selection`, URL-seeded and
+  URL-written), judged over the root's children; an excluded tag hides the rows wearing it (and
+  their subtrees) while untagged parents stay. A row
+  title starting with `(text)` / `[text]` displays without the prefix (kept when it is the whole
+  title), wears `text` as a bold hue-keyed pill last among its inline pills, and answers the filter
+  with key `[text]`, offered first and emphasized. The header root title is not parsed. Menu
+  repaints call the filter's `refresh` so renamed/re-tagged items update its options. Authenticated
+  browser validation pending.
 - **Markdown authoring** (`common/view-common/control/TextEditor`): shared bold/italic/link shortcuts
   and keyboard-driven ADO `@`-mention insertion across note/comment and description editors; inline
   notes and New notes activity omit configured marker-comment prefixes while View all stays complete.

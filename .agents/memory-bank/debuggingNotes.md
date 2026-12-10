@@ -1521,6 +1521,15 @@ iterationPath.includes("\\")`. sprintName = leaf of iterationPath (`sprintLeaf` 
 - `expect.arrayContaining(TRACKING_FIELDS)` fails TS (readonly[] not assignable) → spread
   `[...TRACKING_FIELDS]`.
 
+## `@`-mention picker never opened on a new line
+
+- Symptom: "`@` does nothing" in Update description. Live CDP showed the picker DID open after a
+  space, but `ACTIVE_MENTION_PATTERN` listed only space/Tab/`.`/`/`/`\` (and a non-multiline `^`) as
+  separators, so `@` typed at the start of a later line, or after `(` / `[` / a quote, never
+  matched. Separators are now any whitespace plus that punctuation; a mid-word `@` (email) stays out.
+- To debug a picker live: open the editor over CDP, set `value` + caret, dispatch `input`, then look
+  for `.awesomeado-text-editor__mentions` and `elementFromPoint` on its centre to rule out stacking.
+
 ## `@`-mentions rendered as an anonymous "@mention" (ADR-046)
 
 - ROOT CAUSE (first pass): `MarkdownText` had accepted `mentionNames` since ADR-044, but **no
@@ -2214,3 +2223,50 @@ fetch(
   account). Rerunning the failed job is refused by design; dispatch Release with
   `mode=replay_official`, the official `vX.Y` tag, `publish_edge=true`, and
   `confirm_edge_no_operation=true` (a 401 upload created no draft), then approve the environment.
+
+## Feature Crew tags reverted to `??` after reload (roster lookup capped across the project)
+
+- SYMPTOM: picking a crew tag on a Project Tracking person pill showed "Saving…" and succeeded, but
+  every person was back to `??` after a reload. Live data (org `o365exchange`, project
+  `O365 Core`) held 39 `Feature Crew` Task rosters (state Removed); one board root (8303165) alone
+  had 19 duplicates, one created by nearly every reconcile, none holding any tag line.
+- ROOT CAUSE: `findFeatureCrewInPage` ran a FLAT WIQL (title/type/state in `@project`), ordered by
+  id and capped at `MAX_CANDIDATES = 20`, then verified each candidate's relation to the root. Once
+  the project held more than 20 rosters from other boards, this board's rosters sorted past the cap,
+  were never read, and every reconcile created another fresh roster — so the tags written to the
+  previous one were never found again.
+- FIX / RULE: the lookup is a one-hop `WorkItemLinks` query constrained to the affectedBy link type
+  and `[Target].[System.Id] = <root>` (`MODE (MustContain)`), keeping only link rows whose `rel`
+  and target match, deduped and sorted ascending so the OLDEST roster is always adopted. Any
+  candidate cap must apply AFTER scoping to the owning item; never cap a project-wide search and
+  then filter.
+- CORRECTION (second report: "tagging a second person clears the first"): the duplicates were NOT
+  all empty. Each tag pick under the old build wrote merged-assignees + only THAT pick into a new
+  roster, so tags were scattered across duplicates (e.g. 8327955 `CSO`, 8329094 `C3`) while the
+  oldest roster had none; adopting the oldest alone still showed `??`. The lookup now returns every
+  verified roster for the root (oldest = primary, rest = `duplicates`); `reconcileFeatureCrewRoster`
+  copies a duplicate's non-empty tag (newest duplicate first) only into members the primary leaves
+  untagged, and after the primary is written/confirmed the worker renames each duplicate to
+  `Feature Crew (merged into #<primary>)` with a `/rev` test op. Retiring is REQUIRED, not cosmetic:
+  a still-matchable duplicate would re-inject a tag the user later clears. With >20 duplicates the
+  cap retires them over successive loads. Verified live on root 8303165 (23 duplicates retired,
+  `CSO`/`C3` recovered).
+- Two tabs on the same board reconcile at load concurrently; ADO answers the loser's description
+  PATCH with HTTP 409 TF26071 even without a rev test op. The worker retries a 409 once with a fresh
+  read-merge-write. Testing tip: after `chrome.runtime.reload()`, every open ADO tab keeps the OLD
+  orphaned content script until the tab itself is reloaded — reload all tabs before retesting.
+
+## Markdown descriptions: ADO stores Markdown HTML-escaped, and its page CSS resets lists
+
+- ADO returns a Markdown `System.Description` with `&` already escaped (`a &amp;&amp; b` inside
+  code, `?x=1&amp;y=2` in link URLs, `&nbsp;` in text). `markdownInline.escapeSource` escapes
+  only bare ampersands; full `escapeHtml` there showed `&amp;` in code and broke multi-parameter
+  links. Keep `escapeHtml` for values that are plain text (e.g. mention display names).
+- ADO's page stylesheet has `ul { padding: 0 }` and `li { list-style: none }` (confirmed live via CDP). The `li` rule beats a marker set only on the list, so each `li` must carry `list-style:inherit` inline. Without these, lists rendered as plain unindented lines
+  even when the HTML was right. `MarkdownText.styleRenderedContent` restores `list-style`
+  (disc/circle/square by depth, decimal for `ol`), `padding-left` and `li` `display:list-item`
+  inline; this also fixes ADO's own rendered HTML.
+- ADO's editor writes nested items with TABS (one tab = one level) and indents an item's wrapped
+  lines under it; a line outdented past a sub-list's marker continues the OUTER item. Tables are GFM
+  with `:--` alignment and `<br>` for in-cell line breaks. Revision 7 of work item 8303194 is a
+  real sample of both.

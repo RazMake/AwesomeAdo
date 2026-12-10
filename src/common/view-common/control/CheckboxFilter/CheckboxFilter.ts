@@ -15,9 +15,26 @@ export interface CheckboxFilterOption {
    * Presentational only: picking a nested row never implies its parent, nor the reverse.
    */
   depth?: number;
+  /**
+   * Sets the row apart from ordinary values (bold, in the communication accent) for a value that
+   * means something different from its neighbours — e.g. a tag derived from a title rather than
+   * applied in Azure DevOps. Presentational only: it is picked and reported like any other value.
+   */
+  emphasized?: boolean;
 }
 
 const NESTING_INDENT_PX = 16;
+
+/** The row's visible text, wrapped for emphasis when the option asks to stand apart. */
+function renderOptionLabel(doc: Document, option: CheckboxFilterOption): Node {
+  const text = option.label ?? option.value;
+  if (option.emphasized !== true) return doc.createTextNode(text);
+  const label = doc.createElement("span");
+  label.className = "awesomeado-checkbox-filter__emphasized";
+  label.textContent = text;
+  label.style.cssText = "font-weight:700;color:var(--communication-foreground)";
+  return label;
+}
 
 /** Left padding that shows a row's nesting while keeping top-level rows at the usual inset. */
 function rowPadding(option: CheckboxFilterOption): string {
@@ -268,7 +285,7 @@ function renderOptionRow(
   checkbox.value = option.value;
   checkbox.checked = params.state === "include";
   checkbox.style.cssText = "margin:0;accent-color:var(--communication-background)";
-  include.append(checkbox, doc.createTextNode(option.label ?? option.value));
+  include.append(checkbox, renderOptionLabel(doc, option));
   row.append(include);
 
   // Required and excluded are the same question answered two ways, so setting either one clears the
@@ -439,7 +456,7 @@ function renderPickRow(
   row.setAttribute("aria-checked", String(picked));
   row.tabIndex = 0;
   row.title = option.title ?? option.label ?? option.value;
-  row.textContent = option.label ?? option.value;
+  row.append(renderOptionLabel(doc, option));
   markDepth(row, option);
   row.style.cssText = [
     rowPadding(option),

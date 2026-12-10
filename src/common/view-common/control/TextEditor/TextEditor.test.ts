@@ -29,7 +29,10 @@ function partsOf(root: HTMLElement) {
 function openEditor(
   initialText = "",
   onSubmit = vi.fn(() => Promise.resolve(true)),
-  overrides: Pick<TextEditorOptions, "singleLine" | "allowEmpty" | "maxLength" | "mentions"> = {},
+  overrides: Pick<
+    TextEditorOptions,
+    "singleLine" | "allowEmpty" | "maxLength" | "mentions" | "wrapSelection"
+  > = {},
 ) {
   const onCancel = vi.fn();
   const root = renderTextEditor(document, {
@@ -213,6 +216,80 @@ describe("renderTextEditor — Markdown authoring", () => {
   });
 });
 
+/** Type `key` over the selection `[start, end)`, returning the keydown so its default can be read. */
+function typeOverSelection(
+  input: HTMLInputElement | HTMLTextAreaElement,
+  [start, end]: [number, number],
+  key: string,
+  modifiers: KeyboardEventInit = {},
+): KeyboardEvent {
+  input.setSelectionRange(start, end);
+  const event = new KeyboardEvent("keydown", { key, cancelable: true, ...modifiers });
+  input.dispatchEvent(event);
+  return event;
+}
+
+describe("renderTextEditor — wrapping the selection", () => {
+  it.each([
+    ["`", "say `hello` now"],
+    ["'", "say 'hello' now"],
+    ['"', 'say "hello" now'],
+    ["*", "say *hello* now"],
+    ["_", "say _hello_ now"],
+    ["(", "say (hello) now"],
+    ["[", "say [hello] now"],
+  ])("wraps the selected words in %s and keeps them selected", (key, expected) => {
+    const { input } = openEditor("say hello now");
+
+    const event = typeOverSelection(input, [4, 9], key);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(input.value).toBe(expected);
+    expect([input.selectionStart, input.selectionEnd]).toEqual([5, 10]);
+  });
+
+  it("types the character normally when nothing is selected", () => {
+    const { input } = openEditor("say");
+
+    const event = typeOverSelection(input, [3, 3], "(");
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(input.value).toBe("say");
+  });
+
+  it("leaves a Ctrl chord alone but still wraps a character typed with AltGr", () => {
+    const { input } = openEditor("hello");
+
+    const chord = typeOverSelection(input, [0, 5], "[", { ctrlKey: true });
+    const altGr = typeOverSelection(input, [0, 5], "[", { ctrlKey: true, altKey: true });
+
+    expect(chord.defaultPrevented).toBe(false);
+    expect(altGr.defaultPrevented).toBe(true);
+    expect(input.value).toBe("[hello]");
+  });
+
+  it("wraps in a one-line title that opts in", () => {
+    const { input } = openEditor("Fix login", undefined, {
+      singleLine: true,
+      wrapSelection: true,
+    });
+
+    typeOverSelection(input, [4, 9], '"');
+
+    expect(input.value).toBe('Fix "login"');
+    expect([input.selectionStart, input.selectionEnd]).toEqual([5, 10]);
+  });
+
+  it("does not wrap in a one-line field that did not opt in, such as a tag name", () => {
+    const { input } = openEditor("Tag", undefined, { singleLine: true });
+
+    const event = typeOverSelection(input, [0, 3], "(");
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(input.value).toBe("Tag");
+  });
+});
+
 const ADA = "11111111-2222-3333-4444-555555555555";
 const GRACE = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 
@@ -240,7 +317,7 @@ function mentionEditor(
 }
 
 describe("renderTextEditor — @-mentions", () => {
-  it.each([" ", ".", "/", "\\", "\t"])(
+  it.each([" ", ".", "/", "\\", "\t", "\n", "\r\n", "(", "[", '"', "'"])(
     "opens after the supported %j separator without adding a second search box",
     (separator) => {
       const { root, input } = mentionEditor();

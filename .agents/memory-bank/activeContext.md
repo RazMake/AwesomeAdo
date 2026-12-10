@@ -119,6 +119,11 @@ AwesomeADO is feature-complete for its current scope:
   parent-link write. Edge drops still reorder; hierarchy changes remain one-level and demotion leaf-only.
 - Project Tracking renders a branch twisty only when at least one child row survives the active
   filters, so expanding a row never reveals an empty child container.
+- Project Tracking's header **Tags** filter is the All Projects Catalog's shared tag condition
+  (`tag-selection`, URL `tags`/`notTags`/`tagMatch`). A row title prefixed `(text)` / `[text]`
+  shows without the prefix, wears a bright `text` pill last among its inline pills, and filters as
+  the emphasized tag `[text]` (`project-tracking/title-tags`). Authenticated browser validation
+  pending.
 - Project Tracking prunes abandoned work at load through the state mapping
   (`pruneAbandonedWorkItems`: mapped to the last board column), so `Cut` hides like `Removed`;
   the generated project-query WIQL still pre-excludes the literal ADO `Removed` and `Cut` states.
@@ -198,6 +203,10 @@ AwesomeADO is feature-complete for its current scope:
   (Cancel/Esc, or the field leaving the DOM with no save in flight) best-effort DELETEs its uploads
   (`7.2-preview.4`); a save resolving true keeps them; only failed clean-ups are logged.
   Authenticated browser validation (including DELETE permissions) pending.
+- Typing `` ` `` `'` `"` `*` `_` `(` `[` over a selection wraps it (shared
+  `TextEditor/selectionWrapping.ts`): always on in multi-line Markdown fields, opt-in
+  `wrapSelection` for one-line titles (`renderTextEditor` / `renderFormTextField`); tag boxes and
+  other inputs do not opt in. Every description editor already passes `mentions`.
 - User-visible decisions and failures are source-tagged in the bounded diagnostics log; every caught
   runtime exception is logged with its original value.
 - Every background MAIN-world injection goes through `executeInPage`, which first checks the tab's

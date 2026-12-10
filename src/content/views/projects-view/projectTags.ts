@@ -1,11 +1,5 @@
 import type { TrackedWorkItem } from "../../../common/ado/TrackedWorkItem";
-import {
-  carriesExcludedTag,
-  carriesRequiredTags,
-  isEmptyTagCondition,
-  tagKeys,
-  type TagCondition,
-} from "../tag-selection/tagCondition";
+import { tagKeys } from "../tag-selection/tagCondition";
 
 /**
  * The tags EVERY project carries — the query's own condition rather than anything about a project.
@@ -42,78 +36,4 @@ export function queryWideTagNames(roots: readonly TrackedWorkItem[]): string[] {
   const first = roots[0];
   if (shared.size === 0 || first === undefined) return [];
   return first.tags.map((tag) => tag.trim()).filter((tag) => shared.has(tag.toLowerCase()));
-}
-
-/** Add an item and everything beneath it to `into`. */
-function addSubtreeIds(item: TrackedWorkItem, into: Set<number>): void {
-  into.add(item.id);
-  for (const child of item.children) {
-    addSubtreeIds(child, into);
-  }
-}
-
-/**
- * The branches an excluded tag leaves standing.
- *
- * The exclusion is read the way the reader asked it — "projects that do not CONTAIN this tag" — so
- * it climbs as well as descends: an item is ruled out when it or anything beneath it wears the tag,
- * and it takes its whole subtree with it. Matching only the wearer would answer "hide the projects
- * using X" by showing every one of them minus a row somewhere in the middle.
- */
-function idsSurvivingExclusions(
-  roots: readonly TrackedWorkItem[],
-  condition: TagCondition,
-): Set<number> {
-  const ruledOut = new Set<number>();
-  const mark = (item: TrackedWorkItem): boolean => {
-    // Every child is visited before the verdict: a clean branch beside a ruled-out one still has to
-    // be walked, or its own descendants would never be judged.
-    const below = item.children.map(mark).includes(true);
-    if (below || carriesExcludedTag(item, condition)) ruledOut.add(item.id);
-    return ruledOut.has(item.id);
-  };
-  const surviving = new Set<number>();
-  for (const root of roots) mark(root);
-  for (const root of roots) {
-    // Anything left is clean all the way down, so the subtree can be taken whole.
-    if (!ruledOut.has(root.id)) addSubtreeIds(root, surviving);
-  }
-  return surviving;
-}
-
-/**
- * The ids the tag condition keeps, or `null` when it narrows nothing and every item is kept.
- *
- * Two stages, because "must not have" and "must have" are different questions about the tree.
- * Exclusions PRUNE whole projects (see `idsSurvivingExclusions`). Requirements NARROW what is left
- * to the branches that satisfy them, keeping the ancestors that lead to a match — a project whose
- * only matching work is three levels down still has to be reachable, or the board would answer "no
- * projects use this tag" when several do — and the subtree beneath it, because the match is a
- * statement about that branch and hiding the untagged detail under it would leave a matching item
- * looking childless.
- */
-export function idsKeptByTagCondition(
-  roots: readonly TrackedWorkItem[],
-  condition: TagCondition,
-): ReadonlySet<number> | null {
-  if (isEmptyTagCondition(condition)) return null;
-  const surviving = idsSurvivingExclusions(roots, condition);
-  if (condition.required.size === 0) return surviving;
-
-  const kept = new Set<number>();
-  const visit = (item: TrackedWorkItem, ancestorIds: readonly number[]): void => {
-    if (!surviving.has(item.id)) return;
-    if (carriesRequiredTags(item, condition)) {
-      for (const id of ancestorIds) kept.add(id);
-      addSubtreeIds(item, kept);
-    }
-    const chain = [...ancestorIds, item.id];
-    for (const child of item.children) {
-      visit(child, chain);
-    }
-  };
-  for (const root of roots) {
-    visit(root, []);
-  }
-  return kept;
 }

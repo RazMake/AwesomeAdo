@@ -1544,6 +1544,13 @@ ProjectLifecycleCommands`, shared by the catalog (per project row) and by Projec
   whole subtree with it. The reader asked for "the projects that do not use X", so matching only the
   wearer would answer by showing every one of those projects minus a row in the middle. It is the
   mirror of the required-tag rule, which keeps a match's ancestors so a project stays reachable.
+  **Superseded** by the amendment below.
+- Amendment (exclusion matches the wearer): in use, "Tags: NOT External" left a single survivor on a
+  board where most items were untagged, because any tagged descendant took its whole top-level
+  branch with it. An excluded tag now rules out only the items that WEAR it, plus the subtree hanging
+  beneath them (a tree row cannot render without its parent); untagged ancestors and siblings stay.
+  Requirements are answered from the survivors, and a match's kept subtree never brings an excluded
+  descendant back. Applies to every tree board sharing `tagConditionTree` (Catalog, Project Tracking).
 - Decision: the tag vocabulary is re-derived on EVERY paint, not only on load, and the condition is
   pruned to it each time. The row menu adds and clears tags in place, so a load-time vocabulary would
   leave the board narrowed by a tag nothing wears and no visible way to clear it.

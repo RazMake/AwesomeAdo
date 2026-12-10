@@ -79,6 +79,26 @@ describe("renderFormTextField", () => {
     expect(field.placeholder).toBe("");
     expect(field.hasAttribute("maxlength")).toBe(false);
   });
+
+  it("wraps a selection in the typed bracket only when the field opts in, as a title does", () => {
+    const pressOpenBracket = (field: HTMLInputElement): void => {
+      field.value = "login";
+      field.select();
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "(", cancelable: true }));
+    };
+    const title = renderFormTextField(document, { className: "t", wrapSelection: true });
+    const clientId = renderFormTextField(document, { className: "c" });
+    const changed = vi.fn();
+    title.addEventListener("input", changed);
+
+    pressOpenBracket(title);
+    pressOpenBracket(clientId);
+
+    expect(title.value).toBe("(login)");
+    expect([title.selectionStart, title.selectionEnd]).toEqual([1, 6]);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(clientId.value).toBe("login");
+  });
 });
 
 describe("renderFormFailureLine", () => {

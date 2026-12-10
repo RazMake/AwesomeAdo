@@ -84,6 +84,7 @@ export function renderNewWorkItemPanel(options: NewWorkItemPanelOptions): HTMLEl
     className: `${CLASS_PREFIX}__title`,
     placeholder: `New ${options.typeName} title`,
     maxLength: MAX_TITLE_LENGTH,
+    wrapSelection: true,
   });
   const description = renderNoteField(options, {
     name: "description",

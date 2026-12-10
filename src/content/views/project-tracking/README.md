@@ -154,6 +154,14 @@ halves of the view — its configuration and its renderer.
     pinned merely because it has no children. Like the area filter, pressing the lit-up trigger clears the selection in one gesture;
     a name a refresh no longer offers is dropped rather than left narrowing the board invisibly.
     The selection is session-scoped, like every other reading position here.
+  - **Tags filter**: the last narrowing control before refresh — the All Projects Catalog's tag
+    condition (see [`title-tags`](./title-tags/README.md) and
+    [`tag-selection`](../tag-selection/README.md)): tick tags to require, mark them **not** to
+    exclude, and switch between matching any or all. Rows are judged by their Azure DevOps tags
+    plus their **title tag** — a title starting with `(text)` or `[text]` — which is listed first
+    and emphasized. A match keeps its ancestors and everything beneath it; an exclusion drops whole
+    top-level branches. The condition is written to the page URL (`tags`, `notTags`, `tagMatch`),
+    so a copied link opens on the same filter, and a tag no row carries any more is dropped.
   - **Done filter**: a compact three-state segmented control immediately before Assigned To,
     prefixed with the fourth configured extension state name (for example, **Done items** or
     **Completed items**) and offering **Recent**, **Only**, and **Hide**:
@@ -172,13 +180,16 @@ halves of the view — its configuration and its renderer.
     before Primary work existed retain the former two-level display. Each row shows twisty (when it
     has child rows), editable Status badge, editable
     Priority chip immediately after it, description toggle ("?" button), type icon (the notes toggle), title
-    (type-colored), Assigned To control (with the assignee's Feature
+    (type-colored, without a leading `(text)` / `[text]` title-tag prefix unless that prefix is the
+    whole title), Assigned To control (with the assignee's Feature
     Crew **tag pill**), an amber **Blocked (internal)** pill and/or red **Blocked by another team**
     pill when the item carries those configured tags (click one to read the notes that say why — see
     [`marker-reasons`](./marker-reasons/README.md)), sprint pill (when filter
     OFF — shown only for items on a real, leaf iteration; an item parked on the iteration root shows
     no pill; click it to move the item to another current or future sprint, with the item's present
-    sprint omitted and each destination highlighted on hover or focus), and ETA badge (right-aligned;
+    sprint omitted and each destination highlighted on hover or focus), the row's bright
+    **title-tag pill** (last of the inline pills, when the title has a `(text)` / `[text]` prefix),
+    and ETA badge (right-aligned;
     editable — click to pick a date or clear it — while the item's type has an ETA field configured
     AND the item is still in flight. Once it reaches the completed column the badge is read-only: its
     ETA has stopped being a forecast and become the record of what was promised, so editing it there

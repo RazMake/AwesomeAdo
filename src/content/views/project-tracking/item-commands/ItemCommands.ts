@@ -101,6 +101,7 @@ function updateTitleCommand(options: ItemCommandTarget): ItemContextMenuCommand 
           initialText: item.title,
           submitLabel: "Save",
           singleLine: true,
+          wrapSelection: true,
           maxLength: MAX_TITLE_LENGTH,
           onSubmit: (text) =>
             writeField(options, { field: TITLE_FIELD, value: text, baseValue: item.title }).then(

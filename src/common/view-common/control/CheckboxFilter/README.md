@@ -11,10 +11,12 @@ and empty-list behaviour cannot drift apart.
 ## Public API
 
 - `renderCheckboxFilter(doc, options): CheckboxFilterHandle`
-- `CheckboxFilterOption` — `{ value, label?, title?, depth? }`. `value` is what the caller filters by
-  and is always exchanged in full; `label` is display-only (use it for a shortened form) and `title`
-  is the row's tooltip. `depth` indents the row under an earlier one to show hierarchy; it is
-  display-only and never links the rows' selections.
+- `CheckboxFilterOption` — `{ value, label?, title?, depth?, emphasized? }`. `value` is what the
+  caller filters by and is always exchanged in full; `label` is display-only (use it for a shortened
+  form) and `title` is the row's tooltip. `depth` indents the row under an earlier one to show
+  hierarchy; it is display-only and never links the rows' selections. `emphasized` renders the
+  row's label bold in the communication accent, for a value that means something different from its
+  neighbours; it is display-only too.
 - `CheckboxFilterSelection` — `{ included, excluded, matchAll }`. The three parts are AND-ed: every
   excluded value must be absent, and the included ones must be present either all together
   (`matchAll`) or one at a time.

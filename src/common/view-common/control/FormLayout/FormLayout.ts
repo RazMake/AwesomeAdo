@@ -1,3 +1,5 @@
+import { enableSelectionWrapping } from "../TextEditor/selectionWrapping";
+
 /** One shared declaration list for every text field, so two forms can never look like two forms. */
 export const FORM_FIELD_STYLE =
   "box-sizing:border-box;width:100%;padding:4px 6px;border:1px solid var(--control-border-strong);" +
@@ -37,6 +39,8 @@ export interface FormTextFieldOptions {
   help?: string;
   /** Omitted leaves the browser's own (unbounded) limit. */
   maxLength?: number;
+  /** Typing a quote, emphasis or bracket character over a selection wraps it; for a title box. */
+  wrapSelection?: boolean;
 }
 
 export function renderFormTextField(
@@ -52,6 +56,7 @@ export function renderFormTextField(
     field.title = options.help;
   }
   if (options.maxLength !== undefined) field.maxLength = options.maxLength;
+  if (options.wrapSelection === true) enableSelectionWrapping(field);
   field.style.cssText = FORM_FIELD_STYLE;
   return field;
 }

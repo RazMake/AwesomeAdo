@@ -128,6 +128,8 @@ import { writeItemAssignee } from "../item-assignee/writeItemAssignee";
 import { writeItemEta } from "../item-eta/writeItemEta";
 import { writeItemPriority } from "../item-priority/writeItemPriority";
 import { renderItemStatusBadge, widestStatusLabelLength } from "../item-status/itemStatusBadge";
+import { describeTagCondition, type TagCondition } from "../tag-selection/tagCondition";
+import { readUrlTagCondition } from "../tag-selection/tagConditionUrl";
 
 import {
   assigneesInTree,
@@ -166,6 +168,13 @@ import {
   updatesWindowWeeks,
 } from "./projectTrackingViewType";
 import { renderTagFilterPills } from "./tag-filter/TagFilterPanel";
+import {
+  narrowToItemTags,
+  renderItemTagFilter,
+  type ItemTagFilterHandle,
+} from "./title-tags/ItemTagFilter";
+import { renderTitleTagPill } from "./title-tags/TitleTagPill";
+import { parseTitleTag } from "./title-tags/titleTag";
 
 /** The raw color of a work item type, or null when the type is unknown or carries no color. */
 function typeColorOf(typeName: string, typeMap: Map<string, TypeCatalogEntry>): string | null {
@@ -790,7 +799,8 @@ function createTitleControls(
 } {
   const titleSpan = doc.createElement("span");
   titleSpan.className = "awesomeado-tracking__item-title";
-  titleSpan.textContent = item.title;
+  // The title-tag prefix is shown as the row's pill instead, so the title reads without it.
+  titleSpan.textContent = parseTitleTag(item.title).displayTitle;
   // Break long, unspaced tokens so an over-long title wraps instead of forcing a horizontal scroll.
   // Middle-aligned like every other control on the line: left on the baseline it sat low against the
   // ? disc, the type icon and the assignee, which are all atomic inline boxes centred on the text.
@@ -1561,6 +1571,11 @@ function createRowRightControls(
     inline.push(minorChildren);
   }
 
+  const { tag: titleTag } = parseTitleTag(item.title);
+  if (titleTag !== null) {
+    inline.push(renderTitleTagPill(doc, titleTag));
+  }
+
   const etaBadge = createItemEtaBadge(
     doc,
     item,
@@ -1831,6 +1846,11 @@ interface BoardSession {
   recentNotes: RecentNotesIndex;
   /** The active tag filter (OR across the entries; empty = everyone). `null` is the untagged bucket. */
   selectedTags: Set<string | null>;
+  /**
+   * The header Tags condition over the rows' Azure DevOps tags and title tags. Unlike
+   * `selectedTags` (the people's Feature Crew tags), it is seeded from and written to the page URL.
+   */
+  itemTags: TagCondition;
   /** Full area paths selected in the header (OR across entries; empty = every area). */
   selectedAreaPaths: Set<string>;
   /** The people selected in the header's Assigned To filter (OR across them; empty = everyone). */
@@ -1867,8 +1887,11 @@ interface BoardSession {
   interruptAcceptance: InterruptAcceptanceState;
 }
 
-/** A fresh session: nothing collapsed, nothing filtered, no pick that overrides the binding. */
-function createBoardSession(services: EnhancedViewServices): BoardSession {
+/**
+ * A fresh session: nothing collapsed, no pick that overrides the binding, and only the tag condition
+ * a shared link (`search`) carries narrowing the board.
+ */
+function createBoardSession(services: EnhancedViewServices, search: string): BoardSession {
   return {
     collapsedIds: new Set<number>(),
     expandedNoteIds: new Set<number>(),
@@ -1879,6 +1902,7 @@ function createBoardSession(services: EnhancedViewServices): BoardSession {
       markerCommentPrefixes(services.markerTags()),
     ),
     selectedTags: new Set<string | null>(),
+    itemTags: readUrlTagCondition(search),
     selectedAreaPaths: new Set<string>(),
     selectedAssignees: new Set<string>(),
     resolvedFilter: "recent",
@@ -2164,6 +2188,45 @@ interface HeaderFilterChoices {
   assignees: readonly AssigneeOption[];
 }
 
+/** The header's narrowing filters, each wired to repaint the tree when its selection changes. */
+function renderNarrowingFilters(
+  context: DataDrivenViewContext,
+  root: TrackedWorkItem,
+  boardColumns: string[],
+  choices: HeaderFilterChoices,
+  session: BoardSession,
+  onChange: () => void,
+): {
+  areaPathFilter: HTMLElement;
+  assignedToFilter: { element: HTMLElement; refresh: () => void };
+  resolvedFilter: HTMLElement;
+  tagFilter: ItemTagFilterHandle;
+} {
+  return {
+    areaPathFilter: renderAreaPathControls(context, choices.areaPaths, session, onChange).element,
+    assignedToFilter: renderRefreshableAssigneeControls(
+      context,
+      root,
+      choices.assignees,
+      session,
+      onChange,
+    ),
+    resolvedFilter: renderResolvedFilter(
+      context,
+      session,
+      boardColumns[completedColumnOrdinal(boardColumns)] ?? "Done",
+      onChange,
+    ),
+    tagFilter: renderItemTagFilter({
+      doc: context.doc,
+      root,
+      state: session,
+      logger: context.services.logger,
+      onChange,
+    }),
+  };
+}
+
 /**
  * Renders the header tile by delegating layout to the view's own header control, feeding it the
  * pieces the control does not build itself (the Tech Lead picker, the sprint picker, the ordering
@@ -2189,6 +2252,8 @@ function renderHeader(
   setHeaderTitle: (title: string) => void;
   /** Re-derives the Assigned To options from the live tree after an assignee or crew tag changes. */
   refreshAssignees: () => void;
+  /** Re-derives the Tags options after a command may have renamed or re-tagged an item. */
+  refreshTagFilter: () => void;
   sprintPickerHandle: SprintPickerHandle;
   expandAll: HTMLButtonElement;
   collapseAll: HTMLButtonElement;
@@ -2196,23 +2261,12 @@ function renderHeader(
   techLead: HTMLElement | null;
 } {
   const sprintPickerHandle = renderSprintControls(doc, sprintWindow, session);
-  const areaPathFilter = renderAreaPathControls(
-    context,
-    choices.areaPaths,
-    session,
-    boardControls.onHeaderFilterChange,
-  );
-  const assignedToFilter = renderRefreshableAssigneeControls(
+  const { areaPathFilter, assignedToFilter, resolvedFilter, tagFilter } = renderNarrowingFilters(
     context,
     root,
-    choices.assignees,
+    boardColumns,
+    choices,
     session,
-    boardControls.onHeaderFilterChange,
-  );
-  const resolvedFilter = renderResolvedFilter(
-    context,
-    session,
-    boardColumns[completedColumnOrdinal(boardColumns)] ?? "Done",
     boardControls.onHeaderFilterChange,
   );
   const techLead = createTechLeadGroup(root, chipContext);
@@ -2232,8 +2286,9 @@ function renderHeader(
     techLead,
     eta: createItemEtaBadge(doc, root, typeMap, boardColumns, queue, context.services.now()),
     resolvedFilter,
-    areaPathFilter: areaPathFilter.element,
+    areaPathFilter,
     assignedToFilter: assignedToFilter.element,
+    tagFilter: tagFilter.element,
     sprintPicker: sprintPickerHandle.element,
     orderingPicker: boardControls.orderingPicker,
     writeQueueStatus: boardControls.writeQueueStatus,
@@ -2245,6 +2300,7 @@ function renderHeader(
     header,
     setHeaderTitle,
     refreshAssignees,
+    refreshTagFilter: tagFilter.refresh,
     sprintPickerHandle,
     expandAll,
     collapseAll,
@@ -2542,7 +2598,11 @@ function visibleIdsForPass(
   )) {
     visible.add(id);
   }
-  return visibleWithAddedItems(visible, params.root, params.session.addedIds);
+  return visibleWithAddedItems(
+    narrowToItemTags(visible, params.root, params.session.itemTags),
+    params.root,
+    params.session.addedIds,
+  );
 }
 
 function createBoardTreeRenderer(params: BoardTreeRendererParams): () => void {
@@ -2698,7 +2758,8 @@ function logBoardEmptinessFlip(
       `sprint=${filter.sprint ?? "any"}, resolvedFilter=${filter.resolvedFilter}, ` +
       `areaPaths=${filter.areaPaths.size}, ` +
       `assignees=${filter.assignees.size}, ` +
-      `tags=${filter.tags.size}, activity=[${[...session.selectedActivity].join(", ")}], ` +
+      `tags=${filter.tags.size}, itemTags=${describeTagCondition(session.itemTags)}, ` +
+      `activity=[${[...session.selectedActivity].join(", ")}], ` +
       `markers=[${[...session.selectedMarkers].join(", ")}].`,
   );
 }
@@ -3206,6 +3267,8 @@ function mountBoardBody(params: {
   core: BoardCore;
   expandAll: HTMLButtonElement;
   collapseAll: HTMLButtonElement;
+  /** Re-derives the header Tags options; a menu command may have renamed or re-tagged an item. */
+  refreshTagFilter: () => void;
 }): { renderTreeContent: () => void; refreshFilters: () => void } {
   const { doc, root, context, session, core } = params;
   const { filterRow, treeContainer } = createBoardPanels(doc, params.board);
@@ -3256,6 +3319,7 @@ function mountBoardBody(params: {
   // a now-impossible selection has to run before the tree narrows by it.
   repaintBoard = () => {
     refreshFilters();
+    params.refreshTagFilter();
     renderTreeContent();
   };
   // Painted before the first tree pass so the pills are on screen from the board's first frame; a
@@ -3924,7 +3988,7 @@ function captureScroll(element: HTMLElement): () => void {
  */
 function startProjectTrackingBoard(context: DataDrivenViewContext, root: HTMLElement): void {
   const services = context.services;
-  const session = createBoardSession(services);
+  const session = createBoardSession(services, context.doc.location?.search ?? "");
   let board: BoardHandle | null = null;
   let refreshing = false;
   // Set when a re-read failed: the board on screen is still truthful, just older than the reader

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FeatureCrewUrls } from "./FeatureCrew";
 import {
   buildFeatureCrewApplyConfig,
+  buildFeatureCrewRetireRequests,
   parseFeatureCrewLookup,
   reconcileFeatureCrewRoster,
 } from "./reconcileFeatureCrew";
@@ -18,11 +19,31 @@ describe("parseFeatureCrewLookup", () => {
   it("accepts a well-formed lookup result", () => {
     expect(
       parseFeatureCrewLookup({ id: 7, rev: 3, description: "- Ann (Ann A). `blocked`" }),
-    ).toEqual({ id: 7, rev: 3, description: "- Ann (Ann A). `blocked`" });
+    ).toEqual({ id: 7, rev: 3, description: "- Ann (Ann A). `blocked`", duplicates: [] });
   });
 
   it("defaults a missing description to empty rather than rejecting the item", () => {
-    expect(parseFeatureCrewLookup({ id: 7, rev: 3 })).toEqual({ id: 7, rev: 3, description: "" });
+    expect(parseFeatureCrewLookup({ id: 7, rev: 3 })).toEqual({
+      id: 7,
+      rev: 3,
+      description: "",
+      duplicates: [],
+    });
+  });
+
+  it("keeps well-formed duplicates and drops unusable ones or the adopted roster itself", () => {
+    const lookup = parseFeatureCrewLookup({
+      id: 7,
+      rev: 3,
+      description: "",
+      duplicates: [
+        { id: 9, rev: 2, description: "dup" },
+        { id: "x", rev: 1 },
+        { id: 7, rev: 3 },
+      ],
+    });
+
+    expect(lookup?.duplicates).toEqual([{ id: 9, rev: 2, description: "dup" }]);
   });
 
   it("rejects a non-object result", () => {
@@ -110,6 +131,62 @@ describe("reconcileFeatureCrewRoster", () => {
 
     expect(tagged.changed).toBe(true);
     expect(tagged.members[0]?.tag).toBe("frontend");
+  });
+});
+
+describe("reconcileFeatureCrewRoster - duplicate rosters", () => {
+  const adopted = "# Feature Crew\n- ann (Ann A). `web`\n- bob (Bob B). ``";
+  const assignees = [
+    { alias: "ann", fullName: "Ann A" },
+    { alias: "bob", fullName: "Bob B" },
+  ];
+
+  it("recovers a tag stranded on a duplicate, newest duplicate first, without overriding the adopted tags", () => {
+    // The live failure: an older build wrote each tag pick into a fresh duplicate roster, so the
+    // adopted roster lacked them and every pill reverted to "??".
+    const result = reconcileFeatureCrewRoster(
+      {
+        description: adopted,
+        duplicates: [
+          { id: 20, rev: 1, description: "- bob (Bob B). `old`\n- ann (Ann A). `api`" },
+          { id: 30, rev: 1, description: "- bob (Bob B). `new`" },
+        ],
+      },
+      { assignees },
+    );
+
+    expect(result.members.map((member) => member.tag)).toEqual(["web", "new"]);
+    expect(result.changed).toBe(true);
+  });
+
+  it("lets the user's pick win over a stranded tag and reports no change when duplicates add nothing", () => {
+    const picked = reconcileFeatureCrewRoster(
+      {
+        description: adopted,
+        duplicates: [{ id: 30, rev: 1, description: "- bob (Bob B). `new`" }],
+      },
+      { assignees, tagAssignments: [{ alias: "bob", tag: "picked" }] },
+    );
+    const unchanged = reconcileFeatureCrewRoster(
+      { description: adopted, duplicates: [{ id: 30, rev: 1, description: "- bob (Bob B). ``" }] },
+      { assignees },
+    );
+
+    expect(picked.members[1]?.tag).toBe("picked");
+    expect(unchanged.changed).toBe(false);
+  });
+
+  it("plans a rev-guarded rename that takes each duplicate out of the title-matched lookup", () => {
+    const requests = buildFeatureCrewRetireRequests(7, [{ id: 30, rev: 4, description: "" }], urls);
+
+    expect(requests).toEqual([
+      {
+        id: 30,
+        url: "https://dev.azure.com/org/_apis/wit/workitems/30?api-version=7.1",
+        rev: 4,
+        title: "Feature Crew (merged into #7)",
+      },
+    ]);
   });
 });
 

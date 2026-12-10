@@ -3,6 +3,7 @@ import {
   FEATURE_CREW_AFFECTED_BY_REL,
   FEATURE_CREW_STATE,
   FEATURE_CREW_TITLE,
+  type FeatureCrewUrls,
 } from "../common/ado/FeatureCrew";
 import { buildAdoQueryDefinitionUrl } from "../common/ado/QueryDefinition";
 import { buildAdoIterationsUrl } from "../common/ado/TeamIteration";
@@ -56,6 +57,8 @@ import {
 import { applyRankFallback, buildWorkItemsBatchUrl } from "../common/ado/rankFallback";
 import {
   buildFeatureCrewApplyConfig,
+  buildFeatureCrewRetireRequests,
+  type FeatureCrewLookup,
   parseFeatureCrewLookup,
   reconcileFeatureCrewRoster,
 } from "../common/ado/reconcileFeatureCrew";
@@ -272,6 +275,10 @@ import {
   reorderWorkItemInPage,
   type ReorderWorkItemConfig,
 } from "../common/browser/reorderWorkItemInPage";
+import {
+  type FeatureCrewRetireResult,
+  retireFeatureCrewDuplicatesInPage,
+} from "../common/browser/retireFeatureCrewDuplicatesInPage";
 import { tabRequestListener } from "../common/browser/tabRequestListener";
 import { updateWorkItemFieldInPage } from "../common/browser/updateWorkItemFieldInPage";
 import { uploadAttachmentInPage } from "../common/browser/uploadAttachmentInPage";
@@ -1069,55 +1076,102 @@ const reconcileFeatureCrew = async (
     return { ok: false, changed: false, error: "not a project-scoped ADO URL" };
   }
   try {
-    const findResults = await executeInPage({
-      target: { tabId },
-      world: "MAIN",
-      func: findFeatureCrewInPage,
-      args: [
-        urls.wiqlUrl,
-        urls.itemBaseUrl,
-        message.rootId,
-        FEATURE_CREW_TITLE,
-        message.typeName,
-        FEATURE_CREW_STATE,
-        FEATURE_CREW_AFFECTED_BY_REL,
-      ],
-    });
-    const found = parseFeatureCrewLookup(firstScriptResult(findResults));
-
-    const roster = reconcileFeatureCrewRoster(found, message);
-    // When nothing new was added and no tag moved on an existing item there is nothing to write, so
-    // the roster's hand-edited tags are left completely untouched.
-    if (found !== null && !roster.changed) {
-      return { ok: true, changed: false, id: found.id, members: roster.members };
+    const first = await reconcileFeatureCrewOnce(message, urls, tabId);
+    // ADO rejects a roster write that raced another tab's (TF26071, HTTP 409). Every reconcile is a
+    // fresh read-merge-write, so one retry folds both writers' changes instead of dropping a tag pick.
+    if (first.ok || first.error?.startsWith("HTTP 409") !== true) {
+      return first;
     }
-
-    const applyConfig = buildFeatureCrewApplyConfig(found, urls, roster.description);
-    const applyResults = await executeInPage({
-      target: { tabId },
-      world: "MAIN",
-      func: applyFeatureCrewInPage,
-      args: [applyConfig],
-    });
-    const applied = firstScriptResult(applyResults) as FeatureCrewApplyResult | null;
-    if (applied === null || applied.id === null) {
-      // The MAIN-world write failed (e.g. a process rule blocking the transition into "Removed", or
-      // a permission error); log the specific reason it reported and hand it back so the view degrades
-      // with a real cause rather than a generic "write failed".
-      const detail = applied?.error ?? "no result from the page";
-      logger.error(
-        `Feature Crew reconcile could not write the item for root ${message.rootId}: ${detail}.`,
-      );
-      return { ok: false, changed: false, error: detail };
-    }
-    logger.info(
-      `Feature Crew reconciled for root ${message.rootId}: ${found === null ? "created" : "updated"} item ${applied.id}.`,
-    );
-    return { ok: true, changed: true, id: applied.id, members: roster.members };
+    logger.info(`Feature Crew write for root ${message.rootId} conflicted; re-reading to retry.`);
+    return await reconcileFeatureCrewOnce(message, urls, tabId);
   } catch (error) {
     // Injection fails on a closed/navigated/restricted tab; report the failure so the view degrades.
     logger.error(`Could not reconcile Feature Crew for root ${message.rootId}`, error);
     return { ok: false, changed: false, error: describeError(error) };
+  }
+};
+
+// One find → merge → write pass of a Feature Crew reconcile.
+const reconcileFeatureCrewOnce = async (
+  message: ReconcileFeatureCrewMessage,
+  urls: FeatureCrewUrls,
+  tabId: number,
+): Promise<ReconcileFeatureCrewResponse> => {
+  const findResults = await executeInPage({
+    target: { tabId },
+    world: "MAIN",
+    func: findFeatureCrewInPage,
+    args: [
+      urls.wiqlUrl,
+      urls.itemBaseUrl,
+      message.rootId,
+      FEATURE_CREW_TITLE,
+      message.typeName,
+      FEATURE_CREW_STATE,
+      FEATURE_CREW_AFFECTED_BY_REL,
+    ],
+  });
+  const found = parseFeatureCrewLookup(firstScriptResult(findResults));
+
+  const roster = reconcileFeatureCrewRoster(found, message);
+  // When nothing new was added and no tag moved on an existing item there is nothing to write, so
+  // the roster's hand-edited tags are left completely untouched.
+  if (found !== null && !roster.changed) {
+    await retireFeatureCrewDuplicates(found, urls, tabId, message.rootId);
+    return { ok: true, changed: false, id: found.id, members: roster.members };
+  }
+
+  const applyConfig = buildFeatureCrewApplyConfig(found, urls, roster.description);
+  const applyResults = await executeInPage({
+    target: { tabId },
+    world: "MAIN",
+    func: applyFeatureCrewInPage,
+    args: [applyConfig],
+  });
+  const applied = firstScriptResult(applyResults) as FeatureCrewApplyResult | null;
+  if (applied === null || applied.id === null) {
+    // The MAIN-world write failed (e.g. a process rule blocking the transition into "Removed", or
+    // a permission error); log the specific reason it reported and hand it back so the view degrades
+    // with a real cause rather than a generic "write failed".
+    const detail = applied?.error ?? "no result from the page";
+    logger.error(
+      `Feature Crew reconcile could not write the item for root ${message.rootId}: ${detail}.`,
+    );
+    return { ok: false, changed: false, error: detail };
+  }
+  logger.info(
+    `Feature Crew reconciled for root ${message.rootId}: ${found === null ? "created" : "updated"} item ${applied.id}.`,
+  );
+  await retireFeatureCrewDuplicates(found, urls, tabId, message.rootId);
+  return { ok: true, changed: true, id: applied.id, members: roster.members };
+};
+
+// Retire the duplicate rosters whose tags the reconcile just folded into the adopted one. Only called
+// once the adopted roster is known to hold those tags (written, or already up to date), so a failure
+// here loses nothing: the duplicate stays matchable and is retried on the next load.
+const retireFeatureCrewDuplicates = async (
+  found: FeatureCrewLookup | null,
+  urls: FeatureCrewUrls,
+  tabId: number,
+  rootId: number,
+): Promise<void> => {
+  if (found === null || found.duplicates.length === 0) {
+    return;
+  }
+  const results = await executeInPage({
+    target: { tabId },
+    world: "MAIN",
+    func: retireFeatureCrewDuplicatesInPage,
+    args: [buildFeatureCrewRetireRequests(found.id, found.duplicates, urls)],
+  });
+  const outcome = firstScriptResult(results) as FeatureCrewRetireResult | null;
+  logger.info(
+    `Feature Crew for root ${rootId}: retired ${outcome?.retired.length ?? 0} of ${found.duplicates.length} duplicate rosters into item ${found.id}.`,
+  );
+  if (outcome === null || outcome.failures.length > 0) {
+    logger.error(
+      `Feature Crew could not retire duplicate rosters for root ${rootId}: ${outcome?.failures.join("; ") ?? "no result from the page"}.`,
+    );
   }
 };
 

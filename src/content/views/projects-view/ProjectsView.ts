@@ -12,7 +12,6 @@ import {
   workItemTypeDisplayColor,
 } from "../../../common/ado/workItemTypes";
 import { parseAdoContext } from "../../../common/navigation/AdoContext";
-import { replacePageSearch } from "../../../common/navigation/PageUrl";
 import { MANUAL_ORDERING_POLICY, type OrderingPolicy } from "../../../common/ordering/ItemOrdering";
 import type {
   DataDrivenViewContext,
@@ -56,11 +55,12 @@ import {
 import { panelFor } from "../project-tracking/item-commands/itemCommandCore";
 import {
   describeTagCondition,
-  pruneTagCondition,
+  retainOfferedTags,
   tagsInUse,
   type TagCondition,
 } from "../tag-selection/tagCondition";
-import { readUrlTagCondition, searchWithTagCondition } from "../tag-selection/tagConditionUrl";
+import { idsKeptByTagCondition } from "../tag-selection/tagConditionTree";
+import { readUrlTagCondition, writeTagConditionUrl } from "../tag-selection/tagConditionUrl";
 
 import { CatalogFavoritesAvailability } from "./CatalogFavoritesAvailability";
 import { renderNewProjectRow } from "./NewProjectRow";
@@ -70,7 +70,7 @@ import { renderProjectRow, visibleChildrenOf, type ProjectRowContext } from "./P
 import { renderProjectsFavoritesPanel } from "./ProjectsFavoritesPanel";
 import { renderProjectsHeader, type ProjectsHeaderHandle } from "./ProjectsHeader";
 import { buildProjectsTitleCommands } from "./ProjectsTitleMenu";
-import { idsKeptByTagCondition, queryWideTagNames, queryWideTags } from "./projectTags";
+import { queryWideTagNames, queryWideTags } from "./projectTags";
 import {
   configuredNewProjectAreaPath,
   configuredNewProjectTags,
@@ -274,22 +274,6 @@ function visibleProjectCount(data: LoadedProjects, session: ProjectsSession): nu
     : data.result.roots.filter((root) => kept.has(root.id)).length;
 }
 
-/**
- * Drop condition tags the tree no longer wears, and say so: a right-click command here can clear
- * the last copy of a tag outright, and a refresh can return re-tagged items.
- */
-function pruneSessionTags(
-  context: DataDrivenViewContext,
-  session: ProjectsSession,
-  available: readonly string[],
-): void {
-  const pruned = pruneTagCondition(session.tags, available);
-  if (pruned.dropped.length === 0) return;
-  session.tags = pruned.condition;
-  context.services.logger.info(
-    `All Projects Catalog View dropped tag filter(s) no longer present in the query: ${pruned.dropped.join(", ")}`,
-  );
-}
 /** Build the scrolling list of projects, or the panel that explains why there is nothing to list. */
 function renderProjectsList(
   context: DataDrivenViewContext,
@@ -652,14 +636,6 @@ function applyRanks(
   }
 }
 
-/**
- * Keep the page URL naming the tag condition the board is narrowed by, so the address bar is always
- * a shareable link to exactly what the reader is looking at.
- */
-function writeTagConditionUrl(context: DataDrivenViewContext, condition: TagCondition): void {
-  replacePageSearch(context.doc, (search) => searchWithTagCondition(search, condition));
-}
-
 /** Everything the header's controls do, gathered so one paint hands them over in one object. */
 function headerOptionsFor(params: {
   board: Board;
@@ -681,7 +657,7 @@ function headerOptionsFor(params: {
     },
     onTagsChange: (condition) => {
       session.tags = condition;
-      writeTagConditionUrl(context, session.tags);
+      writeTagConditionUrl(context.doc, session.tags);
       // The LIST only: the reader is watching what each tick leaves behind, and a full repaint would
       // rebuild the header and close the dropdown they are still composing in.
       //
@@ -899,10 +875,17 @@ function startProjectsView(context: DataDrivenViewContext, root: HTMLElement): v
     // in place, and a filter still offering the load-time vocabulary would keep narrowing the board
     // by a tag nothing wears any more — with no way for the reader to see, let alone clear, it.
     loaded.tags = tagsInUse(flattenWorkItems(loaded.result.roots), loaded.hiddenTags);
-    pruneSessionTags(context, session, loaded.tags);
+    // A right-click command here can clear the last copy of a tag outright, and a refresh can
+    // return re-tagged items.
+    session.tags = retainOfferedTags(
+      session.tags,
+      loaded.tags,
+      context.services.logger,
+      "All Projects Catalog View",
+    );
     // After the prune, so a link naming a tag this query does not wear leaves an address bar that
     // still describes the board on screen rather than the one the sender thought they were sharing.
-    writeTagConditionUrl(context, session.tags);
+    writeTagConditionUrl(context.doc, session.tags);
     // Abandon any drag still in flight: the rows it was resolved against are about to be discarded.
     board.dragReorder.reset();
     const painted = paintSurface(board, loaded, {

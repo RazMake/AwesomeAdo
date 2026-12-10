@@ -56,6 +56,7 @@ export function renderTitledDescriptionForm(options: TitledDescriptionFormOption
     className: `${prefix}__title`,
     help: options.titleHelp,
     maxLength: TITLE_MAX_LENGTH,
+    wrapSelection: true,
   });
   title.addEventListener("input", () => refresh());
   const description = renderMarkdownField(doc, {

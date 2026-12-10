@@ -484,8 +484,14 @@ Split into component subfolders (each with its own `README.md`):
   - `control/ToggleButton` → `renderToggleButton(doc, options)`, the shared pressed/released header
     switch behind Project Tracking's Show only Done and Consumers' Show consumers.
   - `content/views/tag-selection` → the tag condition (`TagCondition`, `matchesTagCondition`,
-    `pruneTagCondition`), the required/excluded tag dropdown `renderTagConditionFilter`, and the
-    `tags`/`notTags`/`tagMatch` URL contract, shared by the All Projects Catalog and Consumers.
+    `pruneTagCondition`, and the logging `retainOfferedTags` every view prunes through), the
+    required/excluded tag dropdown `renderTagConditionFilter`, the
+    branch-keeping tree walk `tagConditionTree.idsKeptByTagCondition`, and the
+    `tags`/`notTags`/`tagMatch` URL contract (`writeTagConditionUrl`), shared by the All Projects Catalog, Consumers, and
+    Project Tracking. Views with tags of their own pass a `keysOf` (the item's tag keys) and
+    `specialTags` (listed first, emphasized via CheckboxFilter's `emphasized` option); Project
+    Tracking's `title-tags` keys a `(text)` / `[text]` title prefix as `[text]` so it never
+    collides with an ADO tag `text`.
   - `content/views/item-eta/renderRowEtaBadge` → one row's editable ETA badge from the item type's
     configured ETA field (null when the type has none), with optional `EtaBadge` wording, shared by
     the catalog rows and Consumers' Needed-by badge.

@@ -47,8 +47,12 @@ interface PopupParts {
 /** ADO identity ids are GUIDs; anything else cannot become a valid `@<id>` reference. */
 const IDENTITY_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The separators after which `@` begins a mention, plus the beginning of the field. */
-const ACTIVE_MENTION_PATTERN = /(?:^|[ ./\\\t])@([^@\r\n<>]*)$/;
+/**
+ * The separators after which `@` begins a mention, plus the beginning of the field. Any whitespace
+ * counts — a mention typed at the start of a new line is the common case in a description — and so
+ * does opening punctuation, while a mid-word `@` (an email address) never does.
+ */
+const ACTIVE_MENTION_PATTERN = /(?:^|[\s./\\(["'])@([^@\r\n<>]*)$/;
 
 /** How a mention READS while it is being edited: the person, not the id stored behind them. */
 export function mentionLabel(displayName: string): string {

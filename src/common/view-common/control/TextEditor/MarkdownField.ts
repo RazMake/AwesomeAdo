@@ -11,6 +11,7 @@ import {
   type TextEditorImageOptions,
 } from "./PastedImages";
 import { FIELD_TEXT_STYLE } from "./fieldMetrics";
+import { wrapSelection, wrapSelectionOnTypedCharacter } from "./selectionWrapping";
 
 /** How the field is shaped, what it opens on, and who it offers to mention. */
 export interface MarkdownFieldOptions {
@@ -28,6 +29,11 @@ export interface MarkdownFieldOptions {
   mentions?: TextEditorMentionOptions;
   /** Enables pasting images, stored in Azure DevOps and embedded. Ignored for a one-line field. */
   images?: TextEditorImageOptions;
+  /**
+   * Typing `` ` `` `'` `"` `*` `_` `(` or `[` over a selection wraps it instead of replacing it.
+   * Always on for the multi-line box; a one-line field opts in (a title does, a tag name does not).
+   */
+  wrapSelection?: boolean;
   /** Called after every keystroke, so an owner can re-evaluate what the text now allows. */
   onInput?(): void;
 }
@@ -84,7 +90,16 @@ export function renderMarkdownField(
 
   const mentions = createMentionSupport(doc, shell, input, options, singleLine);
   const images = createImageSupport(doc, input, options, singleLine);
-  wireFieldEvents(input, singleLine, { mentions, images: images?.pasted ?? null }, options.onInput);
+  wireFieldEvents(
+    input,
+    singleLine,
+    {
+      mentions,
+      images: images?.pasted ?? null,
+      wrapsSelection: !singleLine || options.wrapSelection === true,
+    },
+    options.onInput,
+  );
   let element: HTMLElement = shell;
   if (images !== null) {
     // The status line sits BELOW the shell rather than in it: every layer in the shell is stretched
@@ -122,6 +137,7 @@ interface ImageSupport {
 interface FieldSupport {
   mentions: MentionSupport | null;
   images: PastedImages | null;
+  wrapsSelection: boolean;
 }
 
 function wireFieldEvents(
@@ -130,11 +146,12 @@ function wireFieldEvents(
   support: FieldSupport,
   onInput: (() => void) | undefined,
 ): void {
-  const { mentions, images } = support;
+  const { mentions, images, wrapsSelection } = support;
   (input as HTMLElement).addEventListener("keydown", (event) => {
     if (
       mentions?.suggestions.handleKeydown(event) === true ||
-      markdownShortcut(event, singleLine, input)
+      markdownShortcut(event, singleLine, input) ||
+      (wrapsSelection && wrapSelectionOnTypedCharacter(event, input))
     ) {
       // Nothing else may act on a key the field just spent: the owner's own Enter/Escape handling
       // would otherwise save or abandon on the very keystroke that picked a name or bolded a word.
@@ -216,18 +233,8 @@ function markdownShortcut(
     return false;
   }
   event.preventDefault();
-  wrapSelection(input, marker);
+  wrapSelection(input, marker, marker);
   return true;
-}
-
-/** Wrap the current selection, leaving the selected text selected and an empty caret between markers. */
-function wrapSelection(input: HTMLInputElement | HTMLTextAreaElement, marker: string): void {
-  const start = input.selectionStart ?? input.value.length;
-  const end = input.selectionEnd ?? start;
-  const selected = input.value.slice(start, end);
-  input.setRangeText(`${marker}${selected}${marker}`, start, end);
-  input.setSelectionRange(start + marker.length, start + marker.length + selected.length);
-  input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 /** Turn a pasted HTTP(S) URL into an empty Markdown link whose label is ready to type. */

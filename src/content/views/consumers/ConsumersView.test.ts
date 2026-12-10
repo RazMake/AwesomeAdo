@@ -1842,7 +1842,7 @@ describe("consumersView - tag filter", () => {
 
     expect(consumerTitles(root)).toEqual(["Contoso", "Northwind"]);
     expect(info).toHaveBeenCalledWith(
-      "Consumers View dropped tag filter(s) no consumer wears any more: bronze.",
+      "Consumers View dropped tag filter(s) no item wears any more: bronze.",
     );
     expect(new URLSearchParams(window.location.search).get("tags")).toBe("gold");
   });

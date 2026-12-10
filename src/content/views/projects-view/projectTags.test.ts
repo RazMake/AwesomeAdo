@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { TrackedWorkItem } from "../../../common/ado/TrackedWorkItem";
-import { isEmptyTagCondition, tagsInUse, type TagCondition } from "../tag-selection/tagCondition";
+import { tagsInUse } from "../tag-selection/tagCondition";
 
-import { idsKeptByTagCondition, queryWideTags } from "./projectTags";
+import { queryWideTags } from "./projectTags";
 
 /** A minimal tracked item: only the fields these helpers read ever vary between cases. */
 function item(id: number, tags: string[], children: TrackedWorkItem[] = []): TrackedWorkItem {
@@ -69,64 +69,5 @@ describe("queryWideTags", () => {
 
   it("claims nothing from a single project, where the condition cannot be told apart", () => {
     expect(queryWideTags([item(1, ["Catalog"])]).size).toBe(0);
-  });
-});
-
-describe("idsKeptByTagCondition", () => {
-  const tree = [
-    item(1, [], [item(2, ["api"], [item(3, [])]), item(4, ["api", "legacy"])]),
-    item(5, [], [item(6, ["docs"])]),
-  ];
-  const condition = (
-    required: string[],
-    excluded: string[] = [],
-    matchAll = false,
-  ): TagCondition => ({
-    required: new Set(required),
-    excluded: new Set(excluded),
-    matchAll,
-  });
-  const ids = (kept: ReadonlySet<number> | null): number[] =>
-    kept === null ? [] : [...kept].sort((a, b) => a - b);
-
-  it("keeps everything when the condition narrows nothing", () => {
-    expect(idsKeptByTagCondition(tree, condition([]))).toBeNull();
-    expect(isEmptyTagCondition(condition([]))).toBe(true);
-  });
-
-  it("keeps a match, the ancestors that lead to it, and everything beneath it", () => {
-    expect(ids(idsKeptByTagCondition(tree, condition(["docs"])))).toEqual([5, 6]);
-  });
-
-  it("drops the branches with no match at all", () => {
-    expect(ids(idsKeptByTagCondition(tree, condition(["api"])))).toEqual([1, 2, 3, 4]);
-  });
-
-  it("keeps nothing when no item matches", () => {
-    expect(ids(idsKeptByTagCondition(tree, condition(["missing"])))).toEqual([]);
-  });
-
-  it("requires any one tag by default and every tag once the caller asks for all", () => {
-    expect(ids(idsKeptByTagCondition(tree, condition(["api", "docs"])))).toEqual([
-      1, 2, 3, 4, 5, 6,
-    ]);
-    expect(ids(idsKeptByTagCondition(tree, condition(["api", "legacy"], [], true)))).toEqual([
-      1, 4,
-    ]);
-  });
-
-  it("prunes a project that contains an excluded tag anywhere beneath it", () => {
-    // Only item 6 wears "docs", yet its project (5) goes too: the reader asked for the projects that
-    // do not CONTAIN the tag, not for the tree minus one row in the middle of it.
-    expect(ids(idsKeptByTagCondition(tree, condition([], ["docs"])))).toEqual([1, 2, 3, 4]);
-  });
-
-  it("leaves the projects that contain none of the excluded tags alone", () => {
-    expect(ids(idsKeptByTagCondition(tree, condition([], ["legacy"])))).toEqual([5, 6]);
-  });
-
-  it("answers a requirement only from the branches the exclusions left standing", () => {
-    // Item 2 wears "api", but its project also holds the "legacy" item 4, so the project is gone.
-    expect(ids(idsKeptByTagCondition(tree, condition(["api"], ["legacy"])))).toEqual([]);
   });
 });

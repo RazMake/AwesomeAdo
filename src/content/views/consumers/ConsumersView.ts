@@ -52,7 +52,7 @@ import { renderTagConditionFilter } from "../tag-selection/TagConditionFilter";
 import {
   describeTagCondition,
   matchesTagCondition,
-  pruneTagCondition,
+  retainOfferedTags,
   tagsInUse,
   type TagCondition,
 } from "../tag-selection/tagCondition";
@@ -830,19 +830,6 @@ function renderShowConsumersToggle(board: Board, repaint: () => void): HTMLEleme
 }
 
 /**
- * Drop tags from the retained condition that no in-scope consumer wears any more, and say so: a
- * stale tag would narrow the board by something the filter shows as unselected.
- */
-function pruneSessionTags(board: Board, vocabulary: readonly string[]): void {
-  const pruned = pruneTagCondition(board.session.tags, vocabulary);
-  if (pruned.dropped.length === 0) return;
-  board.session.tags = pruned.condition;
-  board.context.services.logger.info(
-    `Consumers View dropped tag filter(s) no consumer wears any more: ${pruned.dropped.join(", ")}.`,
-  );
-}
-
-/**
  * The Consumer and Tags filters over the consumers, and the Area filter over the requests the
  * binding's branches keep. Every change repaints the
  * LIST only, so the dropdown the reader is still picking in stays open, and is logged because it
@@ -859,7 +846,8 @@ function renderHeaderFilters(board: Board, loaded: LoadedConsumers): HTMLElement
     board.paintList();
   };
   const vocabulary = tagsInUse(consumers);
-  pruneSessionTags(board, vocabulary);
+  // A stale tag would narrow the board by something the filter shows as unselected.
+  session.tags = retainOfferedTags(session.tags, vocabulary, logger, "Consumers View");
   const filters = [
     renderConsumerFilter(context.doc, {
       consumers,

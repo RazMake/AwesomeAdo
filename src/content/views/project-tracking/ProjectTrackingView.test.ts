@@ -4756,6 +4756,58 @@ function epicOverRolledUpTasks(tasks: TrackedWorkItem[]): TrackedWorkItem {
   ]);
 }
 
+describe("ProjectTrackingView — title tags", () => {
+  const titledTree = (): TrackedWorkItem =>
+    epicOver([
+      createItem({ id: 2, type: "Feature", title: "(Beta) Checkout", tags: ["API"] }),
+      createItem({ id: 3, type: "Feature", title: "[Alpha]" }),
+      createItem({ id: 4, type: "Feature", title: "Search" }),
+    ]);
+
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    document.body.replaceChildren();
+  });
+
+  it("shows the prefix as a pill after the sprint pill, and the title without it", async () => {
+    const root = await renderBoardForTree(titledTree());
+    await turnSprintFilterOff(root);
+
+    expect(renderedRowTitles(root)).toEqual(["Checkout", "[Alpha]", "Search"]);
+    const row = itemWrapperTitled(root, "Checkout");
+    const pill = row.querySelector<HTMLElement>(".awesomeado-tracking__title-tag")!;
+    const sprint = row.querySelector(".awesomeado-tracking__sprint-pill")!;
+    expect(pill.textContent).toBe("Beta");
+    expect(sprint.compareDocumentPosition(pill) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // A prefix-only title keeps its text, yet still wears its tag.
+    const alpha = itemWrapperTitled(root, "[Alpha]");
+    expect(alpha.querySelector(".awesomeado-tracking__title-tag")?.textContent).toBe("Alpha");
+  });
+
+  it("narrows rows by a title tag picked in the header Tags filter", async () => {
+    const root = await renderBoardForTree(titledTree());
+    // A checkbox reports its change only while connected.
+    document.body.append(root);
+    await turnSprintFilterOff(root);
+
+    root.querySelector<HTMLButtonElement>(".awesomeado-tag-filter__trigger")!.click();
+    root
+      .querySelector<HTMLInputElement>('.awesomeado-tag-filter__option input[value="[Beta]"]')!
+      .click();
+
+    expect(renderedRowTitles(root)).toEqual(["Checkout"]);
+    expect(new URLSearchParams(window.location.search).get("tags")).toBe("[beta]");
+  });
+
+  it("starts narrowed by the tag condition a shared link carries", async () => {
+    window.history.replaceState(null, "", "/?notTags=%5Balpha%5D");
+    const root = await renderBoardForTree(titledTree());
+    await turnSprintFilterOff(root);
+
+    expect(renderedRowTitles(root)).toEqual(["Checkout", "Search"]);
+  });
+});
+
 describe("ProjectTrackingView — completed ETA", () => {
   it("colors completed ETAs green only when resolved on or before the ETA day", async () => {
     const resolvedJuly23 = "2026-07-23T12:00:00Z";

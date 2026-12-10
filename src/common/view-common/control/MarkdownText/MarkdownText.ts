@@ -1,6 +1,7 @@
 import { MENTION_TOKEN_PATTERN } from "../../../ado/mentionIdentities";
 
-import { markdownToHtml, escapeHtml } from "./markdownToHtml";
+import { escapeHtml } from "./markdownInline";
+import { markdownToHtml } from "./markdownToHtml";
 import { MENTION_CLASS, sanitizeRichText } from "./sanitizeRichText";
 
 /**
@@ -116,4 +117,81 @@ function styleRenderedContent(root: HTMLElement): void {
   for (const paragraph of root.querySelectorAll<HTMLElement>("p")) {
     paragraph.style.margin = "0 0 4px 0";
   }
+  styleLists(root);
+  styleTables(root);
+}
+
+/** Bullet shapes by nesting depth, so each level of a multi-level list is told apart at a glance. */
+const BULLETS_BY_DEPTH = ["disc", "circle", "square"] as const;
+
+/**
+ * Restores list bullets, numbers and indentation.
+ *
+ * Azure DevOps' page stylesheet resets lists (no markers, no padding), so without these a list
+ * rendered as plain unindented lines and every level of a nested list collapsed into one.
+ */
+function styleLists(root: HTMLElement): void {
+  for (const list of root.querySelectorAll<HTMLElement>("ul, ol")) {
+    const depth = listDepth(root, list);
+    const marker =
+      list.tagName === "OL" ? "decimal" : BULLETS_BY_DEPTH[depth % BULLETS_BY_DEPTH.length];
+    list.style.cssText = [
+      // A nested list sits tight under its item; only the outermost one is spaced from what follows.
+      depth === 0 ? "margin:0 0 4px 0" : "margin:0",
+      "padding-left:20px",
+      `list-style:${marker ?? "disc"} outside`,
+    ].join(";");
+  }
+  for (const item of root.querySelectorAll<HTMLElement>("li")) {
+    // ADO's page sets `li { list-style: none }`, which beats the marker the item would otherwise
+    // inherit from its list; inheriting explicitly puts the bullet or number back.
+    item.style.cssText = "display:list-item;list-style:inherit";
+  }
+}
+
+/** How many lists enclose `list` inside `root`. */
+function listDepth(root: HTMLElement, list: HTMLElement): number {
+  let depth = 0;
+  for (let parent = list.parentElement; parent !== null && parent !== root;) {
+    if (parent.tagName === "UL" || parent.tagName === "OL") {
+      depth += 1;
+    }
+    parent = parent.parentElement;
+  }
+  return depth;
+}
+
+/**
+ * Gives tables visible cell borders and keeps a wide one scrolling inside its own box, so a table
+ * with a long notes column never widens the board.
+ */
+function styleTables(root: HTMLElement): void {
+  for (const table of root.querySelectorAll<HTMLElement>("table")) {
+    table.style.cssText = [
+      "border-collapse:collapse",
+      "display:block",
+      "max-width:100%",
+      "overflow-x:auto",
+      "margin:0 0 4px 0",
+    ].join(";");
+  }
+  for (const cell of root.querySelectorAll<HTMLElement>("th, td")) {
+    cell.style.cssText = [
+      "border:1px solid var(--control-border-strong)",
+      "padding:2px 6px",
+      "vertical-align:top",
+      `text-align:${cell.getAttribute("align") ?? "left"}`,
+      cell.tagName === "TH" ? "font-weight:700" : "",
+      isHeaderCell(cell) ? "background:var(--control-background-subtle)" : "",
+    ]
+      .filter((rule) => rule.length > 0)
+      .join(";");
+  }
+}
+
+// Rich-text tables pasted into ADO often mark their header with plain `td` cells, so the first row is
+// tinted too, not just `th` cells.
+function isHeaderCell(cell: HTMLElement): boolean {
+  const row = cell.parentElement;
+  return cell.tagName === "TH" || (row instanceof HTMLTableRowElement && row.rowIndex === 0);
 }

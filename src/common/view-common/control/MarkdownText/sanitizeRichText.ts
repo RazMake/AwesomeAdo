@@ -181,6 +181,18 @@ function copyAllowedAttributes(source: Element, target: HTMLElement, tag: string
   if (tag === "SPAN" && source.getAttribute("class") === MENTION_CLASS) {
     target.className = MENTION_CLASS;
   }
+  copyCellAlignment(source, target, tag);
+}
+
+/** The only values a table cell's `align` may carry: a Markdown table's column alignments. */
+const CELL_ALIGNMENTS: ReadonlySet<string> = new Set(["left", "center", "right"]);
+
+/** Keeps a table column's declared alignment; any other value is dropped like every attribute. */
+function copyCellAlignment(source: Element, target: HTMLElement, tag: string): void {
+  const align = (source.getAttribute("align") ?? "").trim().toLowerCase();
+  if ((tag === "TD" || tag === "TH") && CELL_ALIGNMENTS.has(align)) {
+    target.setAttribute("align", align);
+  }
 }
 
 /**

@@ -640,13 +640,15 @@ describe("projectsView - what the tag condition narrows", () => {
     expect(titles(root)).toEqual(["Payments", "Reporting"]);
   });
 
-  it("hides a project that contains an excluded tag anywhere beneath it", async () => {
+  it("hides only the items wearing an excluded tag, keeping the project above them", async () => {
     const root = await renderBoard();
 
-    // Only "Weekly export" wears Docs, but it is Reporting's work, so Reporting goes with it.
+    // Only "Weekly export" wears Docs: Reporting itself is not tagged, so it stays listed.
     clickTagExclude(root, "Docs");
+    clickOutline(root, "expand");
+    clickOutline(root, "expand");
 
-    expect(titles(root)).toEqual(["Payments"]);
+    expect(titles(root)).toEqual(["Payments", "Card capture", "Retry on decline", "Reporting"]);
   });
 
   it("records the whole condition in force and how much of the query it leaves", async () => {
@@ -683,7 +685,7 @@ describe("projectsView - what the tag condition narrows", () => {
 
     await vi.waitFor(() => expect(titles(root)).toEqual(["Payments", "Reporting"]));
     expect(info).toHaveBeenCalledWith(
-      "All Projects Catalog View dropped tag filter(s) no longer present in the query: api",
+      "All Projects Catalog View dropped tag filter(s) no item wears any more: api.",
     );
   });
 });
@@ -698,11 +700,11 @@ describe("projectsView - the tag condition as a shareable link", () => {
   });
 
   it("opens with the tags a link rules out already excluded", async () => {
-    window.history.replaceState({}, "", "/?notTags=docs");
+    window.history.replaceState({}, "", "/?notTags=platform");
 
     const root = await renderBoard();
 
-    expect(titles(root)).toEqual(["Payments"]);
+    expect(titles(root)).toEqual(["Reporting"]);
   });
 
   it("honours a link asking for every tag rather than any of them", async () => {

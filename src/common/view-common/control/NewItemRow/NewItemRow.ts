@@ -80,6 +80,7 @@ export function renderNewItemRow(options: NewItemRowOptions): HTMLElement {
     initialText: "",
     submitLabel: `Add ${options.itemName}`,
     singleLine: true,
+    wrapSelection: true,
     maxLength: MAX_TITLE_LENGTH,
     placeholder: `New ${options.itemName} title`,
     onSubmit: options.onSubmit,

@@ -23,7 +23,14 @@ function renderFormRow(
  */
 function renderFormTextField(
   doc: Document,
-  options: { className: string; placeholder?: string; help?: string; maxLength?: number },
+  options: {
+    className: string;
+    placeholder?: string;
+    help?: string;
+    maxLength?: number;
+    /** Typing `` ` `` `'` `"` `*` `_` `(` `[` over a selection wraps it — for a title box. */
+    wrapSelection?: boolean;
+  },
 ): HTMLInputElement;
 
 /** `${classPrefix}__error`, hidden until a submission is refused. */

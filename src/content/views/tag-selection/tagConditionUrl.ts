@@ -1,3 +1,5 @@
+import { replacePageSearch } from "../../../common/navigation/PageUrl";
+
 import type { TagCondition } from "./tagCondition";
 
 /** The tags a link requires, in the order they were listed. */
@@ -69,4 +71,12 @@ export function searchWithTagCondition(search: string, condition: TagCondition):
   );
   const value = parameters.toString();
   return value.length === 0 ? "" : `?${value}`;
+}
+
+/**
+ * Keep the page URL naming the tag condition the board is narrowed by, so the address bar is always
+ * a shareable link to exactly what the reader is looking at.
+ */
+export function writeTagConditionUrl(doc: Document, condition: TagCondition): void {
+  replacePageSearch(doc, (search) => searchWithTagCondition(search, condition));
 }

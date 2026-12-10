@@ -5,6 +5,35 @@ builds use the repository's `Major.Minor.Build` release versioning.
 
 ## Next Version
 
+## 0.25
+
+### New Features
+
+- Typing `` ` ``, `'`, `"`, `*`, `_`, `(` or `[` over selected text in a title, description, or
+  note editor wraps the selection (in a matching pair, or `()` / `[]`) instead of replacing it, and
+  keeps the words selected.
+- Project Tracking has a header **Tags** filter that works like the All Projects Catalog's: require
+  or exclude tags, match any or all of them, and share the filtered board by copying its link. A row
+  whose title starts with `(text)` or `[text]` shows that text as a bright tag pill after its sprint
+  and assignee pills instead of in its title, and the filter offers it as a highlighted tag of its
+  own.
+
+### Bug Fixes
+
+- Excluding a tag in the **Tags** filter (Project Tracking and the All Projects Catalog) now hides
+  only the items tagged with it, plus the work beneath them. Before, any item with a tagged child
+  anywhere below disappeared too, so "not External" could leave just one item on the board.
+- Typing `@` at the start of a new line, or right after `(`, `[`, or a quote, in a description or
+  note editor now opens the people picker; before, it only opened after a space.
+- Feature Crew tags picked on Project Tracking person pills now persist across reloads and tabs, and
+  picking a tag for one person no longer clears another person's tag. Boards in projects with many
+  other boards' crew rosters could not find their own roster, so each tag pick was saved to a
+  separate new roster. The board now finds its own roster again, recovers tags that were saved to
+  those stray copies, and retires the copies (renamed "Feature Crew (merged into #…)").
+- Descriptions and discussion notes now render Markdown tables with bordered, aligned columns and a theme-tinted header row (wide
+  tables scroll inside the panel), show nested bullet and numbered lists at their proper levels with
+  visible bullets and numbers, and keep `&&` in code and multi-parameter links intact.
+
 ## 0.24
 
 - Project Tracking's Done header filter is now a three-state segmented control (**Recent**,

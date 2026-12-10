@@ -27,6 +27,9 @@ function baseOptions(
   const assignedToFilter = document.createElement("div");
   assignedToFilter.className = "awesomeado-assignee-filter";
 
+  const tagFilter = document.createElement("div");
+  tagFilter.className = "awesomeado-tag-filter";
+
   const resolvedFilter = document.createElement("div");
   resolvedFilter.className = "awesomeado-resolved-filter";
 
@@ -41,6 +44,7 @@ function baseOptions(
     eta: renderEtaBadge(document, { eta: null, now }),
     areaPathFilter,
     assignedToFilter,
+    tagFilter,
     resolvedFilter,
     sprintPicker,
     orderingPicker,
@@ -87,6 +91,17 @@ describe("renderProjectTrackingHeader - title & controls", () => {
     expect(filters?.querySelector(".awesomeado-sprint-picker")).toBeNull();
     expect(filters?.lastElementChild).toBe(element.querySelector(".awesomeado-tracking__refresh"));
     expect(filters?.style.marginLeft).toBe("auto");
+  });
+
+  it("puts the Tags filter last among the narrowing filters, right before Refresh", () => {
+    const { element } = renderProjectTrackingHeader(document, baseOptions());
+
+    const tags = element.querySelector(".awesomeado-tag-filter")!;
+    expect(tags.previousElementSibling).toBe(element.querySelector(".awesomeado-area-filter"));
+    expect(tags.nextElementSibling).toBeNull();
+    expect(tags.parentElement!.nextElementSibling).toBe(
+      element.querySelector(".awesomeado-tracking__refresh"),
+    );
   });
 
   it("applies the title color when provided", () => {

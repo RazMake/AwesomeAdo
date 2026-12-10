@@ -29,8 +29,9 @@ Renders a single subtle-filled tile with these bands:
 2. **Title + controls** — the project title (`options.title`, colored by `options.titleColor`), then
    the sprint picker (`options.sprintPicker`) as the first control, followed by expand-all (`+`) and
    collapse-all (`−`). The narrowing filters — Done (`options.resolvedFilter`), Assigned To
-   (`options.assignedToFilter`), and the compact area-path filter (`options.areaPathFilter`) — sit
-   together at the right edge, immediately before refresh (`⟳`), which is the band's final action.
+   (`options.assignedToFilter`), the compact area-path filter (`options.areaPathFilter`), and Tags
+   (`options.tagFilter`) — sit together at the right edge, immediately before refresh (`⟳`), which
+   is the band's final action.
 3. **Tech Lead + ETA** — the caller-supplied Tech Lead control (`options.techLead`) followed by the
    caller-supplied ETA badge (`options.eta`, built with the shared
    [`renderEtaBadge`](../../../../common/view-common/control/EtaBadge/README.md) so the view owns its
@@ -62,6 +63,7 @@ segmented filter and **Assigned To** never collapse into stacked words.
 | `resolvedFilter`     | The three-state `{fourth state}` segmented filter (`Recent` / `Only` / `Hide`), immediately before Assigned To.                   |
 | `areaPathFilter`     | The compact area-path multi-select, grouped with the other narrowing filters immediately before refresh.                          |
 | `assignedToFilter`   | The compact Assigned To multi-select, grouped with the other narrowing filters immediately before refresh.                        |
+| `tagFilter`          | The Tags filter (see [`title-tags`](../title-tags/README.md)), the last narrowing filter, immediately before refresh.             |
 | `sprintPicker`       | The sprint picker element, rendered as the first control before expand and collapse.                                              |
 | `writeQueueStatus`   | The write-queue status indicator, in the tile's top-right corner group (`null`/omitted omits it).                                 |
 | `extensionVersion`   | Built extension version, shown in the top-right corner group just left of the ordering picker.                                    |
